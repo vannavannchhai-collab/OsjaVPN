@@ -1,5 +1,1 @@
-# OsjaVPN GitHub Raw Config List
-# Put your vless://, vmess://, trojan://, or ss:// links below (one per line).
-# Lines starting with # are ignored.
-# Example:
-# vless://UUID@YOUR_DOMAIN:443?encryption=none&security=tls&type=ws&host=YOUR_DOMAIN&path=%2F#Singapore-Premium
+vless://04897dca-ad5b-433b-8ce1-cfeee367ba54@104.18.36.89:80?host=kov-1.optnl.com&encryption=none&type=ws&path=%2Fvless%2Fopentunnel-krtast01&security=none#KOR%F0%9F%87%B0%F0%9F%87%B7
