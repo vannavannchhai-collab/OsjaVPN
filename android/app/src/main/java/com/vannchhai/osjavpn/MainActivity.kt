@@ -6,7 +6,6 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
-import android.net.TrafficStats
 import android.net.VpnService
 import android.os.Bundle
 import android.os.Handler
@@ -47,26 +46,42 @@ class MainActivity : AppCompatActivity() {
     private lateinit var upTxt: TextView
     private var lastRxBytes: Long = 0L
     private var lastTxBytes: Long = 0L
+    private var initialRxBytes: Long = 0L
+    private var initialTxBytes: Long = 0L
+    private var hasBaselineBytes: Boolean = false
     private val handler = Handler(Looper.getMainLooper())
     private val timerRunnable = object : Runnable {
         override fun run() {
             if (OsjaVpnService.isRunning) {
-                connectedSeconds++
+                connectedSeconds = if (OsjaVpnService.connectedAtMs > 0L) {
+                    ((android.os.SystemClock.elapsedRealtime() - OsjaVpnService.connectedAtMs) / 1000L).toInt().coerceAtLeast(0)
+                } else {
+                    connectedSeconds + 1
+                }
                 val (rx, tx) = readTunnelBytes()
+                if (!hasBaselineBytes) {
+                    initialRxBytes = rx
+                    initialTxBytes = tx
+                    lastRxBytes = rx
+                    lastTxBytes = tx
+                    hasBaselineBytes = true
+                }
                 val dRx = if (rx >= lastRxBytes) rx - lastRxBytes else 0L
                 val dTx = if (tx >= lastTxBytes) tx - lastTxBytes else 0L
                 lastRxBytes = rx
                 lastTxBytes = tx
+                val totalRx = (rx - initialRxBytes).coerceAtLeast(0L)
+                val totalTx = (tx - initialTxBytes).coerceAtLeast(0L)
                 val downMbps = dRx * 8.0 / 1_000_000.0
                 val upMbps = dTx * 8.0 / 1_000_000.0
                 if (::timerText.isInitialized) {
                     timerText.text = "⏱  ${formatDuration(connectedSeconds)}"
                 }
                 if (::downTxt.isInitialized) {
-                    downTxt.text = String.format("⬇  %.2f Mbps\n     ទាញយក", downMbps)
+                    downTxt.text = String.format("⬇  %.2f Mbps\n     ទាញយក • %s", downMbps, formatBytes(totalRx))
                 }
                 if (::upTxt.isInitialized) {
-                    upTxt.text = String.format("⬆  %.2f Mbps\n     បង្ហោះ", upMbps)
+                    upTxt.text = String.format("⬆  %.2f Mbps\n     បង្ហោះ • %s", upMbps, formatBytes(totalTx))
                 }
                 handler.postDelayed(this, 1000)
             }
@@ -88,6 +103,15 @@ class MainActivity : AppCompatActivity() {
         loadSavedConfigs()
         buildRootUI()
         renderTab()
+        pingSelectedServer()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (OsjaVpnService.isRunning) {
+            handler.removeCallbacks(timerRunnable)
+            handler.post(timerRunnable)
+        }
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
@@ -270,9 +294,10 @@ class MainActivity : AppCompatActivity() {
         col.addView(spacerMid)
 
         val active = configs.firstOrNull { it.id == selectedId } ?: configs.firstOrNull()
+        val pingBadge = active?.pingMs?.let { if (it > 0) " • ${it}ms" else " • Timeout" } ?: ""
         val serverCard = TextView(this).apply {
             text = if (active != null) {
-                "🌐  ${active.name}\n      ${active.protocol} • ${active.host}:${active.port}"
+                "🌐  ${active.name}$pingBadge\n      ${active.protocol} • ${active.host}:${active.port}"
             } else {
                 "🌐  Singapore\n      Premium Server (Tap to add)"
             }
@@ -493,13 +518,19 @@ class MainActivity : AppCompatActivity() {
             putExtra("RAW_URI", cfg.rawUri)
         }
         startService(intent)
+        OsjaVpnService.connectedAtMs = android.os.SystemClock.elapsedRealtime()
         OsjaVpnService.isRunning = true
         connectedSeconds = 0
         val initBytes = readTunnelBytes()
+        initialRxBytes = initBytes.first
+        initialTxBytes = initBytes.second
         lastRxBytes = initBytes.first
         lastTxBytes = initBytes.second
+        hasBaselineBytes = true
+        handler.removeCallbacks(timerRunnable)
         handler.postDelayed(timerRunnable, 1000)
         renderTab()
+        handler.postDelayed({ pingSelectedServer() }, 1500)
     }
 
     private fun showAddDialog() {
@@ -595,22 +626,60 @@ class MainActivity : AppCompatActivity() {
         return added
     }
 
-    private fun pingAllServers() {
-        configs.forEach { cfg ->
-            thread {
-                val start = System.currentTimeMillis()
-                val ms = try {
-                    Socket().use { socket ->
-                        socket.connect(InetSocketAddress(cfg.host, cfg.port), 3000)
-                    }
-                    (System.currentTimeMillis() - start).toInt().coerceAtLeast(1)
-                } catch (_: Exception) {
-                    -1
+    private fun measurePingForConfig(cfg: VpnConfig, isActiveConnected: Boolean): Int {
+        val start = System.currentTimeMillis()
+        if (isActiveConnected) {
+            return try {
+                val conn = (URL("https://cp.cloudflare.com/generate_204").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "HEAD"
+                    connectTimeout = 4000
+                    readTimeout = 4000
+                    useCaches = false
                 }
-                cfg.pingMs = ms
-                runOnUiThread { if (currentTab == 1) renderTab() }
+                val code = conn.responseCode
+                conn.disconnect()
+                if (code in 200..399) (System.currentTimeMillis() - start).toInt().coerceAtLeast(1) else -1
+            } catch (_: Exception) {
+                -1
             }
         }
+        return try {
+            Socket().use { socket ->
+                socket.connect(InetSocketAddress(cfg.host, cfg.port), 3000)
+            }
+            (System.currentTimeMillis() - start).toInt().coerceAtLeast(1)
+        } catch (_: Exception) {
+            -1
+        }
+    }
+
+    private fun pingSelectedServer() {
+        val active = configs.firstOrNull { it.id == selectedId } ?: configs.firstOrNull() ?: return
+        val isActiveConnected = OsjaVpnService.isRunning
+        thread {
+            val ms = measurePingForConfig(active, isActiveConnected)
+            active.pingMs = ms
+            runOnUiThread { if (currentTab == 0 || currentTab == 1) renderTab() }
+        }
+    }
+
+    private fun pingAllServers() {
+        val activeId = selectedId ?: configs.firstOrNull()?.id
+        configs.forEach { cfg ->
+            thread {
+                val ms = measurePingForConfig(cfg, OsjaVpnService.isRunning && cfg.id == activeId)
+                cfg.pingMs = ms
+                runOnUiThread { if (currentTab == 0 || currentTab == 1) renderTab() }
+            }
+        }
+    }
+
+    private fun formatBytes(bytes: Long): String {
+        val kb = bytes / 1024.0
+        if (kb < 1024.0) return String.format("%.0f KB", kb)
+        val mb = kb / 1024.0
+        if (mb < 1024.0) return String.format("%.2f MB", mb)
+        return String.format("%.2f GB", mb / 1024.0)
     }
 
     private fun readTunnelBytes(): Pair<Long, Long> {
@@ -618,7 +687,7 @@ class MainActivity : AppCompatActivity() {
             val lines = java.io.File("/proc/net/dev").readLines()
             for (line in lines) {
                 val trimmed = line.trim()
-                if (trimmed.startsWith("tun0:")) {
+                if (trimmed.startsWith("tun")) {
                     val parts = trimmed.substringAfter(":").trim().split(Regex("\\s+"))
                     if (parts.size >= 9) {
                         val rx = parts[0].toLongOrNull() ?: 0L
