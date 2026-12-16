@@ -188,7 +188,7 @@ class MainActivity : AppCompatActivity() {
             gravity = Gravity.CENTER
         }
         val subtitle = TextView(this).apply {
-            text = "លឿន • សុវត្ថិភាព • គ្មានដែនកំណត់"
+            text = "បង្កើតដោយ|@idgafidgaf3"
             textSize = 12f
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
