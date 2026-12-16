@@ -4,6 +4,7 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Intent
+import android.net.TrafficStats
 import android.net.VpnService
 import android.os.Build
 import android.os.ParcelFileDescriptor
@@ -58,12 +59,14 @@ class OsjaVpnService : VpnService() {
             }
         }
 
+        connectedAtMs = android.os.SystemClock.elapsedRealtime()
         isRunning = true
         return START_STICKY
     }
 
     private fun stopVpn() {
         isRunning = false
+        connectedAtMs = 0L
         try {
             LibXray.invoke("{\"apiVersion\":3,\"method\":\"stopXray\"}")
         } catch (_: Exception) {}
@@ -108,5 +111,7 @@ class OsjaVpnService : VpnService() {
         const val ACTION_STOP = "com.vannchhai.osjavpn.STOP"
         @Volatile
         var isRunning = false
+        @Volatile
+        var connectedAtMs: Long = 0L
     }
 }
