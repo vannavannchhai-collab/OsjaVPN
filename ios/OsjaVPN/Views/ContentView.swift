@@ -429,23 +429,6 @@ struct ContentView: View {
                         .foregroundColor(accentCyan)
                 }
 
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("GitHub Raw Config URL")
-                        .font(.caption)
-                        .foregroundColor(.white.opacity(0.75))
-                    TextField("https://raw.githubusercontent.com/...", text: $vpn.githubRawUrl)
-                        .font(.caption)
-                        .foregroundColor(accentCyan)
-                        .autocapitalization(.none)
-                        .disableAutocorrection(true)
-                        .padding(8)
-                        .background(Color.black.opacity(0.25))
-                        .cornerRadius(8)
-                        .onChange(of: vpn.githubRawUrl) { newVal in
-                            vpn.saveRawUrl(newVal)
-                        }
-                }
-
                 HStack {
                     Text("Core Engine")
                         .foregroundColor(.white)
