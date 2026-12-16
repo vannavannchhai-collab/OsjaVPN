@@ -140,13 +140,13 @@ class MainActivity : AppCompatActivity() {
         }
         val title = TextView(this).apply {
             text = "OsjaVPN"
-            textSize = 26f
+            textSize = 18f
             setTextColor(Color.parseColor("#00D9FF"))
             setTypeface(null, android.graphics.Typeface.BOLD_ITALIC)
             gravity = Gravity.CENTER
         }
         val subtitle = TextView(this).apply {
-            text = "លឿន • សុវត្ថិភាព • គ្មានដែនកំណត់"
+            text = "បង្កើតដោយ|@idgafidgaf3"
             textSize = 12f
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
@@ -229,7 +229,7 @@ class MainActivity : AppCompatActivity() {
 
         val connected = OsjaVpnService.isRunning
         val powerBtn = Button(this).apply {
-            text = if (connected) "បានភ្ជាប់" else "ភ្ជាប់ VPN"
+            text = if (connected) "បានភ្ជាប់" else "ចុចភ្ជាប់"
             textSize = 15f
             setTextColor(Color.WHITE)
             setTypeface(null, android.graphics.Typeface.BOLD)
@@ -420,32 +420,15 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(0, dp(16), 0, dp(16))
         }
-        val urlLabel = TextView(this).apply {
-            text = "GitHub Raw Config URL:"
-            textSize = 13f
-            setTextColor(Color.parseColor("#00D9FF"))
-            setPadding(0, 0, 0, dp(6))
-        }
-        val urlInput = EditText(this).apply {
-            setText(githubRawUrl)
-            textSize = 13f
-            setTextColor(Color.WHITE)
-            background = glassCard(14f)
-            setPadding(dp(12), dp(12), dp(12), dp(12))
-        }
         val saveUrlBtn = Button(this).apply {
-            text = "រក្សាទុក & អាប់ដេត Config (GitHub Raw)"
+            text = "អាប់ដេត Config (Server Update)"
             setTextColor(Color.BLACK)
             setBackgroundColor(Color.parseColor("#00D9FF"))
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(10); bottomMargin = dp(16) }
+            ).apply { topMargin = dp(4); bottomMargin = dp(16) }
             setOnClickListener {
-                githubRawUrl = urlInput.text.toString().trim()
-                getSharedPreferences("osjavpn", MODE_PRIVATE).edit()
-                    .putString("github_raw_url", githubRawUrl)
-                    .apply()
                 syncFromGitHubRaw()
             }
         }
@@ -456,8 +439,6 @@ class MainActivity : AppCompatActivity() {
             background = glassCard()
             setPadding(dp(16), dp(16), dp(16), dp(16))
         }
-        col.addView(urlLabel)
-        col.addView(urlInput)
         col.addView(saveUrlBtn)
         col.addView(info)
         contentContainer.addView(col)
@@ -527,10 +508,10 @@ class MainActivity : AppCompatActivity() {
     private fun syncFromGitHubRaw() {
         val urlStr = githubRawUrl.trim()
         if (urlStr.isEmpty()) {
-            Toast.makeText(this, "សូមបញ្ចូល GitHub Raw URL", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "សូមបញ្ចូល url", Toast.LENGTH_SHORT).show()
             return
         }
-        Toast.makeText(this, "កំពុងទាញយកពី GitHub Raw...", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, "កំពុងទាញយក...", Toast.LENGTH_SHORT).show()
         thread {
             try {
                 val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
@@ -566,7 +547,7 @@ class MainActivity : AppCompatActivity() {
                         saveConfigs()
                         renderTab()
                     }
-                    Toast.makeText(this, "អាប់ដេតបាន ${parsed.size} server(s)", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, "បានអាប់ដេត ${parsed.size} server(s)", Toast.LENGTH_SHORT).show()
                 }
             } catch (e: Exception) {
                 runOnUiThread {
