@@ -61,23 +61,16 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         if let fd = self.packetFlow.value(forKeyPath: "socket.fileDescriptor") as? Int32, fd >= 0 {
             return fd
         }
-        // Fallback scan for utun file descriptor
-        var ctlInfo = ctl_info()
-        withUnsafeMutablePointer(to: &ctlInfo.ctl_name) {
-            $0.withMemoryRebound(to: CChar.self, capacity: 96) { ptr in
-                strcpy(ptr, "com.apple.net.utun_control")
-            }
-        }
-        for fd in 0..<1024 {
-            var addr = sockaddr_ctl()
-            var len = socklen_t(MemoryLayout<sockaddr_ctl>.size)
-            let ret = withUnsafeMutablePointer(to: &addr) {
-                $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
-                    getpeername(Int32(fd), $0, &len)
+        // Fallback scan for utun file descriptor using POSIX getsockopt (iOS SDK safe)
+        for fd: Int32 in 0..<1024 {
+            var ifName = [CChar](repeating: 0, count: 32)
+            var len = socklen_t(ifName.count)
+            // SYSPROTO_CONTROL = 2, UTUN_OPT_IFNAME = 2
+            if getsockopt(fd, 2, 2, &ifName, &len) == 0 {
+                let name = String(cString: ifName)
+                if name.hasPrefix("utun") {
+                    return fd
                 }
-            }
-            if ret == 0 && addr.sc_family == AF_SYSTEM {
-                return Int32(fd)
             }
         }
         return -1
