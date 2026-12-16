@@ -49,8 +49,8 @@ struct VPNConfig: Identifiable, Codable, Equatable {
                 uuidOrPassword: user,
                 network: q["type"] ?? "tcp",
                 security: q["security"] ?? "none",
-                sni: q["sni"] ?? q["host"] ?? host,
-                wsPath: q["path"] ?? "/",
+                sni: [q["sni"], q["host"]].compactMap({ $0 }).first(where: { !$0.isEmpty }) ?? host,
+                wsPath: (q["path"]?.isEmpty == false ? q["path"]! : "/"),
                 flow: q["flow"] ?? "",
                 pbk: q["pbk"] ?? "",
                 sid: q["sid"] ?? "",
@@ -178,7 +178,7 @@ struct VPNConfig: Identifiable, Codable, Equatable {
             "inbounds": [[
                 "tag": "tun",
                 "protocol": "tun",
-                "settings": ["name": "utun", "MTU": 1400],
+                "settings": ["name": "utun", "MTU": 1500],
                 "sniffing": ["enabled": true, "destOverride": ["http", "tls", "quic"]]
             ]],
             "outbounds": [
@@ -189,7 +189,7 @@ struct VPNConfig: Identifiable, Codable, Equatable {
             "routing": [
                 "domainStrategy": "AsIs",
                 "rules": [
-                    ["type": "field", "ip": ["geoip:private"], "outboundTag": "direct"]
+                    ["type": "field", "ip": ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8", "169.254.0.0/16", "::1/128", "fc00::/7", "fe80::/10"], "outboundTag": "direct"]
                 ]
             ]
         ]
