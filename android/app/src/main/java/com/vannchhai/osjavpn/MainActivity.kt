@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.TrafficStats
 import android.net.VpnService
@@ -42,6 +43,7 @@ class MainActivity : AppCompatActivity() {
     private var connectedSeconds = 0
 
     private lateinit var contentContainer: FrameLayout
+    private val navViews = mutableListOf<TextView>()
     private lateinit var timerText: TextView
     private lateinit var downTxt: TextView
     private lateinit var upTxt: TextView
@@ -79,10 +81,10 @@ class MainActivity : AppCompatActivity() {
                     timerText.text = "⏱  ${formatDuration(connectedSeconds)}"
                 }
                 if (::downTxt.isInitialized) {
-                    downTxt.text = String.format("⬇  %.2f Mbps\n     ទាញយក • %s", downMbps, formatBytes(totalRx))
+                    downTxt.text = String.format("⬇  %.2f Mbps\nទាញយក • %s", downMbps, formatBytes(totalRx))
                 }
                 if (::upTxt.isInitialized) {
-                    upTxt.text = String.format("⬆  %.2f Mbps\n     បង្ហោះ • %s", upMbps, formatBytes(totalTx))
+                    upTxt.text = String.format("⬆  %.2f Mbps\nបង្ហោះ • %s", upMbps, formatBytes(totalTx))
                 }
                 handler.postDelayed(this, 1000)
             }
@@ -118,11 +120,20 @@ class MainActivity : AppCompatActivity() {
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
     private fun dpf(value: Float): Float = value * resources.displayMetrics.density
 
-    private fun glassCard(radiusDp: Float = 22f, border: Int = Color.parseColor("#38FFFFFF")): GradientDrawable {
+    private fun glassCard(radiusDp: Float = 22f, border: Int = Color.parseColor("#33FFFFFF"), bgHex: String = "#D40B162C"): GradientDrawable {
         return GradientDrawable().apply {
             cornerRadius = dpf(radiusDp)
-            setColor(Color.parseColor("#CC0F1C38"))
+            setColor(Color.parseColor(bgHex))
             setStroke(dp(1).coerceAtLeast(1), border)
+        }
+    }
+
+    private fun pillGradient(startHex: String = "#00E5FF", endHex: String = "#00E676", radiusDp: Float = 18f): GradientDrawable {
+        return GradientDrawable(
+            GradientDrawable.Orientation.LEFT_RIGHT,
+            intArrayOf(Color.parseColor(startHex), Color.parseColor(endHex))
+        ).apply {
+            cornerRadius = dpf(radiusDp)
         }
     }
 
@@ -143,9 +154,9 @@ class MainActivity : AppCompatActivity() {
             background = GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
                 intArrayOf(
-                    Color.parseColor("#99071026"),
-                    Color.parseColor("#11071026"),
-                    Color.parseColor("#CC071026")
+                    Color.parseColor("#C2050D1E"),
+                    Color.parseColor("#44050D1E"),
+                    Color.parseColor("#EA050D1E")
                 )
             )
             layoutParams = FrameLayout.LayoutParams(
@@ -158,7 +169,7 @@ class MainActivity : AppCompatActivity() {
         val mainCol = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             fitsSystemWindows = true
-            setPadding(dp(16), dp(12), dp(16), dp(10))
+            setPadding(dp(16), dp(10), dp(16), dp(10))
             layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
@@ -168,12 +179,16 @@ class MainActivity : AppCompatActivity() {
         val topBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(4), 0, dp(4))
         }
         val menuBtn = TextView(this).apply {
-            text = "☰"
-            textSize = 24f
+            text = "+"
+            textSize = 22f
             setTextColor(Color.WHITE)
-            setPadding(16, 8, 16, 8)
+            setTypeface(null, Typeface.BOLD)
+            gravity = Gravity.CENTER
+            background = glassCard(20f, Color.parseColor("#33FFFFFF"), "#CC0F1C38")
+            layoutParams = LinearLayout.LayoutParams(dp(40), dp(40))
             setOnClickListener { showAddDialog() }
         }
         val brandCol = LinearLayout(this).apply {
@@ -182,26 +197,28 @@ class MainActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         }
         val title = TextView(this).apply {
-            text = "OsjaVPN"
-            textSize = 26f
-            setTextColor(Color.parseColor("#00D9FF"))
-            setTypeface(null, android.graphics.Typeface.BOLD_ITALIC)
+            text = "🛡️ OsjaVPN"
+            textSize = 24f
+            setTextColor(Color.parseColor("#00E5FF"))
+            setTypeface(null, Typeface.BOLD_ITALIC)
             gravity = Gravity.CENTER
         }
         val subtitle = TextView(this).apply {
             text = "បង្កើតដោយ|@idgafidgaf3"
-            textSize = 12f
-            setTextColor(Color.WHITE)
+            textSize = 11.5f
+            setTextColor(Color.parseColor("#E0FFFFFF"))
             gravity = Gravity.CENTER
         }
         brandCol.addView(title)
         brandCol.addView(subtitle)
 
         val bellBtn = TextView(this).apply {
-            text = "🔔"
-            textSize = 20f
+            text = "📊"
+            textSize = 17f
             setTextColor(Color.WHITE)
-            setPadding(16, 8, 16, 8)
+            gravity = Gravity.CENTER
+            background = glassCard(20f, Color.parseColor("#33FFFFFF"), "#CC0F1C38")
+            layoutParams = LinearLayout.LayoutParams(dp(40), dp(40))
             setOnClickListener {
                 currentTab = 2
                 renderTab()
@@ -223,23 +240,25 @@ class MainActivity : AppCompatActivity() {
 
         val bottomNav = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            background = glassCard(24f)
-            setPadding(16, 20, 16, 20)
+            background = glassCard(28f, Color.parseColor("#38FFFFFF"), "#EE0A152B")
+            setPadding(dp(8), dp(8), dp(8), dp(8))
         }
-        val tabs = listOf("ទំព័រដើម", "ម៉ាស៊ីនមេ", "ស្ថិតិ", "ការកំណត់")
+        val tabs = listOf("🏠 ទំព័រដើម", "🌐 ម៉ាស៊ីនមេ", "📊 ស្ថិតិ", "⚙️ ការកំណត់")
+        navViews.clear()
         tabs.forEachIndexed { idx, label ->
             val btn = TextView(this).apply {
                 text = label
-                textSize = 12f
+                textSize = 11.5f
                 gravity = Gravity.CENTER
-                setTextColor(Color.WHITE)
-                setTypeface(null, android.graphics.Typeface.BOLD)
+                setPadding(dp(4), dp(10), dp(4), dp(10))
+                setTypeface(null, Typeface.BOLD)
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                 setOnClickListener {
                     currentTab = idx
                     renderTab()
                 }
             }
+            navViews.add(btn)
             bottomNav.addView(btn)
         }
         mainCol.addView(bottomNav)
@@ -248,7 +267,20 @@ class MainActivity : AppCompatActivity() {
         setContentView(root)
     }
 
+    private fun updateBottomNavHighlight() {
+        navViews.forEachIndexed { idx, tv ->
+            if (idx == currentTab) {
+                tv.background = pillGradient("#00E5FF", "#00E676", 20f)
+                tv.setTextColor(Color.BLACK)
+            } else {
+                tv.background = null
+                tv.setTextColor(Color.parseColor("#CCFFFFFF"))
+            }
+        }
+    }
+
     private fun renderTab() {
+        updateBottomNavHighlight()
         contentContainer.removeAllViews()
         when (currentTab) {
             0 -> renderHomeTab()
@@ -262,7 +294,7 @@ class MainActivity : AppCompatActivity() {
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(0, 32, 0, 24)
+            setPadding(0, dp(14), 0, dp(12))
         }
 
         val spacerTop = View(this).apply {
@@ -271,19 +303,33 @@ class MainActivity : AppCompatActivity() {
         col.addView(spacerTop)
 
         val connected = OsjaVpnService.isRunning
+        val statusBadge = TextView(this).apply {
+            text = if (connected) "● PROTECTED • XRAY TUN" else "● READY TO CONNECT"
+            textSize = 11f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor(if (connected) "#00E676" else "#00E5FF"))
+            background = glassCard(20f, Color.parseColor(if (connected) "#6600E676" else "#5500E5FF"), "#CC0A152B")
+            setPadding(dp(16), dp(6), dp(16), dp(6))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(16) }
+        }
+        col.addView(statusBadge)
+
         val powerBtn = Button(this).apply {
-            text = if (connected) "បានភ្ជាប់" else "ភ្ជាប់ VPN"
-            textSize = 15f
+            text = if (connected) "⏻\nបានភ្ជាប់" else "⏻\nភ្ជាប់ VPN"
+            textSize = 16f
             setTextColor(Color.WHITE)
-            setTypeface(null, android.graphics.Typeface.BOLD)
+            setTypeface(null, Typeface.BOLD)
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setColor(Color.parseColor(if (connected) "#CC0D4F2E" else "#CC0B2352"))
-                setStroke(dp(5), Color.parseColor(if (connected) "#00E676" else "#00D9FF"))
+                setColor(Color.parseColor(if (connected) "#DC0A3E2A" else "#DC091D44"))
+                setStroke(dp(5), Color.parseColor(if (connected) "#00E676" else "#00E5FF"))
             }
-            val size = dp(148)
+            val size = dp(156)
             layoutParams = LinearLayout.LayoutParams(size, size).apply {
-                bottomMargin = dp(16)
+                bottomMargin = dp(14)
             }
             setOnClickListener { toggleVpn() }
         }
@@ -295,62 +341,95 @@ class MainActivity : AppCompatActivity() {
         col.addView(spacerMid)
 
         val active = configs.firstOrNull { it.id == selectedId } ?: configs.firstOrNull()
-        val pingBadge = active?.pingMs?.let { if (it > 0) " • ${it}ms" else " • Timeout" } ?: ""
-        val serverCard = TextView(this).apply {
-            text = if (active != null) {
-                "🌐  ${active.name}$pingBadge\n      ${active.protocol} • ${active.host}:${active.port}"
-            } else {
-                "🌐  Singapore\n      Premium Server (Tap to add)"
-            }
-            textSize = 15f
-            setTextColor(Color.WHITE)
-            background = glassCard()
-            setPadding(44, 30, 44, 30)
+        val serverRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = glassCard(22f, Color.parseColor(if (connected) "#7700E676" else "#38FFFFFF"))
+            setPadding(dp(16), dp(14), dp(14), dp(14))
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = 24 }
+            ).apply { bottomMargin = dp(12) }
             setOnClickListener {
                 currentTab = 1
                 renderTab()
             }
         }
-        col.addView(serverCard)
+        val serverInfo = TextView(this).apply {
+            text = if (active != null) {
+                "🌐  ${active.name}\n      ${active.protocol} • ${active.host}:${active.port}"
+            } else {
+                "🌐  ជ្រើសរើសម៉ាស៊ីនមេ\n      ចុចដើម្បីបន្ថែម ឬអាប់ដេត"
+            }
+            textSize = 14f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.WHITE)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val pingPill = TextView(this).apply {
+            val ms = active?.pingMs
+            text = when {
+                ms == null -> "Ping"
+                ms > 0 -> "${ms} ms"
+                else -> "Timeout"
+            }
+            textSize = 12f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(when {
+                ms == null -> Color.parseColor("#00E5FF")
+                ms in 1..179 -> Color.parseColor("#00E676")
+                ms >= 180 -> Color.parseColor("#FFD54F")
+                else -> Color.parseColor("#FF5252")
+            })
+            background = glassCard(16f, Color.parseColor("#2AFFFFFF"), "#99000000")
+            setPadding(dp(12), dp(6), dp(12), dp(6))
+            setOnClickListener { pingSelectedServer() }
+        }
+        serverRow.addView(serverInfo)
+        serverRow.addView(pingPill)
+        col.addView(serverRow)
 
         val speedCard = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            background = glassCard()
-            setPadding(24, 28, 24, 28)
+            background = glassCard(22f)
+            setPadding(dp(10), dp(14), dp(10), dp(14))
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = 24 }
+            ).apply { bottomMargin = dp(12) }
         }
         downTxt = TextView(this).apply {
-            text = "⬇  0.00 Mbps\n     ទាញយក"
-            textSize = 14f
+            text = "⬇  0.00 Mbps\nទាញយក • 0 KB"
+            textSize = 13.5f
+            setTypeface(null, Typeface.BOLD)
             gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
+            setTextColor(Color.parseColor("#E0F7FA"))
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         }
+        val divider = View(this).apply {
+            setBackgroundColor(Color.parseColor("#2EFFFFFF"))
+            layoutParams = LinearLayout.LayoutParams(dp(1), dp(36))
+        }
         upTxt = TextView(this).apply {
-            text = "⬆  0.00 Mbps\n     បង្ហោះ"
-            textSize = 14f
+            text = "⬆  0.00 Mbps\nបង្ហោះ • 0 KB"
+            textSize = 13.5f
+            setTypeface(null, Typeface.BOLD)
             gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
+            setTextColor(Color.parseColor("#E8F5E9"))
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         }
         speedCard.addView(downTxt)
+        speedCard.addView(divider)
         speedCard.addView(upTxt)
         col.addView(speedCard)
 
         timerText = TextView(this).apply {
             text = "⏱  ${formatDuration(connectedSeconds)}"
-            textSize = 16f
+            textSize = 15.5f
             setTextColor(Color.WHITE)
-            setTypeface(null, android.graphics.Typeface.BOLD)
-            background = glassCard()
-            setPadding(56, 22, 56, 22)
+            setTypeface(null, Typeface.BOLD)
+            background = glassCard(24f, Color.parseColor(if (connected) "#7700E676" else "#38FFFFFF"))
+            setPadding(dp(26), dp(10), dp(26), dp(10))
             gravity = Gravity.CENTER
         }
         col.addView(timerText)
@@ -367,7 +446,7 @@ class MainActivity : AppCompatActivity() {
         val scroll = ScrollView(this)
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(0, 24, 0, 24)
+            setPadding(0, dp(12), 0, dp(12))
         }
 
         val btnRow = LinearLayout(this).apply {
@@ -375,30 +454,31 @@ class MainActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = 20 }
+            ).apply { bottomMargin = dp(12) }
         }
         val syncBtn = Button(this).apply {
-            text = "Update Raw"
+            text = "អាប់ដេតម៉ាស៊ីនមេ"
             textSize = 12f
+            setTypeface(null, Typeface.BOLD)
             setTextColor(Color.BLACK)
-            setBackgroundColor(Color.parseColor("#00D9FF"))
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(6) }
+            background = pillGradient("#00E5FF", "#00E676", 16f)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.2f).apply { rightMargin = dp(6) }
             setOnClickListener { syncFromGitHubRaw() }
         }
         val pasteBtn = Button(this).apply {
             text = "Clipboard"
             textSize = 12f
             setTextColor(Color.WHITE)
-            setBackgroundColor(Color.parseColor("#1A2B4C"))
+            background = glassCard(16f, Color.parseColor("#33FFFFFF"), "#CC152442")
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(6) }
             setOnClickListener { importFromClipboard() }
         }
         val pingBtn = Button(this).apply {
             text = "Ping"
             textSize = 12f
-            setTextColor(Color.WHITE)
-            setBackgroundColor(Color.parseColor("#1A2B4C"))
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            setTextColor(Color.parseColor("#00E5FF"))
+            background = glassCard(16f, Color.parseColor("#5500E5FF"), "#CC152442")
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.8f)
             setOnClickListener { pingAllServers() }
         }
         btnRow.addView(syncBtn)
@@ -408,20 +488,21 @@ class MainActivity : AppCompatActivity() {
 
         configs.forEach { cfg ->
             val isSelected = cfg.id == (selectedId ?: configs.firstOrNull()?.id)
-            val pingLabel = cfg.pingMs?.let { if (it > 0) " • ${it}ms" else " • Timeout" } ?: ""
+            val pingLabel = cfg.pingMs?.let { if (it > 0) " • ${it} ms" else " • Timeout" } ?: ""
             val card = TextView(this).apply {
                 text = "${if (isSelected) "✓ " else ""}${cfg.name}\n${cfg.protocol} • ${cfg.host}:${cfg.port}$pingLabel"
                 textSize = 14f
                 setTextColor(Color.WHITE)
-                background = glassCard(14f, if (isSelected) Color.parseColor("#00D9FF") else Color.parseColor("#38FFFFFF"))
-                setPadding(36, 26, 36, 26)
+                background = glassCard(18f, Color.parseColor(if (isSelected) "#00E5FF" else "#33FFFFFF"), if (isSelected) "#CC112A4A" else "#CC0B162C")
+                setPadding(dp(16), dp(14), dp(16), dp(14))
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { bottomMargin = 16 }
+                ).apply { bottomMargin = dp(10) }
                 setOnClickListener {
                     selectedId = cfg.id
                     saveConfigs()
+                    pingSelectedServer()
                     currentTab = 0
                     renderTab()
                 }
@@ -443,18 +524,19 @@ class MainActivity : AppCompatActivity() {
     private fun renderStatsTab() {
         val active = configs.firstOrNull { it.id == selectedId } ?: configs.firstOrNull()
         val info = TextView(this).apply {
-            text = "ស្ថានភាព: ${if (OsjaVpnService.isRunning) "បានភ្ជាប់ (Xray-core)" else "មិនទាន់ភ្ជាប់"}\n" +
+            text = "ស្ថានភាព: ${if (OsjaVpnService.isRunning) "បានភ្ជាប់ (Xray-core)" else "មិនទាន់ភ្ជាប់"}\n\n" +
                 "រយៈពេល: ${formatDuration(connectedSeconds)}\n" +
                 "ម៉ាស៊ីនមេ: ${active?.name ?: "None"}\n" +
+                "Ping: ${active?.pingMs?.let { if (it > 0) "${it} ms" else "Timeout" } ?: "-"}\n" +
                 "ចំនួនម៉ាស៊ីនមេសរុប: ${configs.size}"
             textSize = 15f
             setTextColor(Color.WHITE)
-            background = glassCard()
-            setPadding(40, 40, 40, 40)
+            background = glassCard(20f)
+            setPadding(dp(18), dp(18), dp(18), dp(18))
             layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = 32 }
+            ).apply { topMargin = dp(16) }
         }
         contentContainer.addView(info)
     }
@@ -467,7 +549,8 @@ class MainActivity : AppCompatActivity() {
         val saveUrlBtn = Button(this).apply {
             text = "អាប់ដេត Config (Server Update)"
             setTextColor(Color.BLACK)
-            setBackgroundColor(Color.parseColor("#00D9FF"))
+            setTypeface(null, Typeface.BOLD)
+            background = pillGradient("#00E5FF", "#00E676", 18f)
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
@@ -480,8 +563,8 @@ class MainActivity : AppCompatActivity() {
             text = "OsjaVPN v1.0.0\n\n• Core: Xray-core (libXray TUN)\n• DNS: 1.1.1.1 / 8.8.8.8\n• MTU: 1400\n• Protocols: VLESS, VMess, Trojan, SS"
             textSize = 14f
             setTextColor(Color.WHITE)
-            background = glassCard()
-            setPadding(dp(16), dp(16), dp(16), dp(16))
+            background = glassCard(20f)
+            setPadding(dp(18), dp(18), dp(18), dp(18))
         }
         col.addView(saveUrlBtn)
         col.addView(info)
@@ -564,7 +647,7 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, "សូមបញ្ចូល GitHub Raw URL", Toast.LENGTH_SHORT).show()
             return
         }
-        Toast.makeText(this, "កំពុងទាញយកពី GitHub Raw...", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, "កំពុងទាញយកម៉ាស៊ីនមេ...", Toast.LENGTH_SHORT).show()
         thread {
             try {
                 val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
@@ -599,6 +682,7 @@ class MainActivity : AppCompatActivity() {
                         }
                         saveConfigs()
                         renderTab()
+                        pingSelectedServer()
                     }
                     Toast.makeText(this, "អាប់ដេតបាន ${parsed.size} server(s)", Toast.LENGTH_SHORT).show()
                 }
@@ -623,6 +707,7 @@ class MainActivity : AppCompatActivity() {
         if (added > 0) {
             saveConfigs()
             renderTab()
+            pingSelectedServer()
         }
         return added
     }
