@@ -3,13 +3,25 @@ import NetworkExtension
 import LibXray
 
 class PacketTunnelProvider: NEPacketTunnelProvider {
+    private let sharedDefaults = UserDefaults(suiteName: "group.com.vannchhai.osjavpn")
+
+    private func tlog(_ msg: String) {
+        var list = sharedDefaults?.stringArray(forKey: "tunnel_logs") ?? []
+        list.insert("[Tunnel] \(msg)", at: 0)
+        if list.count > 20 { list = Array(list.prefix(20)) }
+        sharedDefaults?.set(list, forKey: "tunnel_logs")
+        sharedDefaults?.synchronize()
+    }
+
     override init() {
         setenv("GOGC", "20", 1)
-        setenv("GOMEMLIMIT", "28MiB", 1)
+        setenv("GOMEMLIMIT", "24MiB", 1)
         super.init()
     }
 
     override func startTunnel(options: [String : NSObject]?, completionHandler: @escaping (Error?) -> Void) {
+        sharedDefaults?.removeObject(forKey: "tunnel_logs")
+        tlog("startTunnel")
         let proto = self.protocolConfiguration as? NETunnelProviderProtocol
         let xrayJsonTemplate = proto?.providerConfiguration?["xrayJson"] as? String ?? ""
 
@@ -31,6 +43,7 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
             }
 
             let tunFd = self.resolveTunFd()
+            self.tlog("tunFd=\(tunFd)")
             if tunFd < 0 {
                 completionHandler(NSError(domain: "OsjaVPN", code: -2, userInfo: [NSLocalizedDescriptionKey: "Cannot find utun file descriptor"]))
                 return
@@ -48,6 +61,7 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
             if let reqData = try? JSONSerialization.data(withJSONObject: invokeReq),
                let reqStr = String(data: reqData, encoding: .utf8) {
                 let resStr = LibXrayInvoke(reqStr)
+                self.tlog("LibXrayInvoke: \(resStr)")
                 if let resData = resStr.data(using: .utf8),
                    let resJson = try? JSONSerialization.jsonObject(with: resData) as? [String: Any],
                    let success = resJson["success"] as? Bool, !success {
