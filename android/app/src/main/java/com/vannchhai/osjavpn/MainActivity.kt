@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
+import android.net.TrafficStats
 import android.net.VpnService
 import android.os.Bundle
 import android.os.Handler
