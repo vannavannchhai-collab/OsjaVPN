@@ -118,7 +118,7 @@ struct ContentView: View {
                 }
             }
 
-            Text("បង្កើតដោយ|@idgafidgaf3")
+            Text("លឿន • សុវត្ថិភាព • គ្មានដែនកំណត់")
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundColor(.white.opacity(0.92))
         }
@@ -200,6 +200,31 @@ struct ContentView: View {
                             .lineLimit(1)
                     }
                     Spacer()
+                    if let ping = vpn.selectedConfig?.pingMs {
+                        Button {
+                            vpn.pingSelected()
+                        } label: {
+                            Text(ping > 0 ? "\(ping) ms" : "Timeout")
+                                .font(.caption.bold())
+                                .foregroundColor(ping > 0 ? (ping < 180 ? .green : .yellow) : .red)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 5)
+                                .background(Color.black.opacity(0.45))
+                                .cornerRadius(12)
+                        }
+                    } else {
+                        Button {
+                            vpn.pingSelected()
+                        } label: {
+                            Text(vpn.isPingingSelected ? "..." : "Ping")
+                                .font(.caption.bold())
+                                .foregroundColor(accentCyan)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 5)
+                                .background(Color.black.opacity(0.45))
+                                .cornerRadius(12)
+                        }
+                    }
                     Image(systemName: "chevron.right")
                         .foregroundColor(accentCyan)
                         .font(.headline)
@@ -217,12 +242,12 @@ struct ContentView: View {
                         .font(.title3.bold())
                         .foregroundColor(accentCyan)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(String(format: "%.1f Mbps", vpn.downloadMbps))
+                        Text(String(format: "%.2f Mbps", vpn.downloadMbps))
                             .font(.subheadline.bold())
                             .foregroundColor(.white)
-                        Text("ទាញយក")
-                            .font(.caption)
-                            .foregroundColor(.white.opacity(0.8))
+                        Text("ទាញយក • \(vpn.formatBytes(vpn.totalRxBytes))")
+                            .font(.caption2)
+                            .foregroundColor(.white.opacity(0.85))
                     }
                 }
                 .frame(maxWidth: .infinity)
@@ -236,12 +261,12 @@ struct ContentView: View {
                         .font(.title3.bold())
                         .foregroundColor(.green)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(String(format: "%.1f Mbps", vpn.uploadMbps))
+                        Text(String(format: "%.2f Mbps", vpn.uploadMbps))
                             .font(.subheadline.bold())
                             .foregroundColor(.white)
-                        Text("បង្ហោះ")
-                            .font(.caption)
-                            .foregroundColor(.white.opacity(0.8))
+                        Text("បង្ហោះ • \(vpn.formatBytes(vpn.totalTxBytes))")
+                            .font(.caption2)
+                            .foregroundColor(.white.opacity(0.85))
                     }
                 }
                 .frame(maxWidth: .infinity)
@@ -374,7 +399,7 @@ struct ContentView: View {
 
     private var statsTabView: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("ស្ថិតិនិងកំណត់ហេតុ")
+            Text("ស្ថិតិ និងកំណត់ហេតុ")
                 .font(.headline)
                 .foregroundColor(.white)
                 .padding(.top, 12)
