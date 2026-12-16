@@ -1,8 +1,0 @@
-<resources>
-    <style name="Theme.OsjaVPN" parent="Theme.Material3.Dark.NoActionBar">
-        <item name="colorPrimary">#00D9FF</item>
-        <item name="colorSecondary">#00D9FF</item>
-        <item name="android:statusBarColor">#071026</item>
-        <item name="android:navigationBarColor">#071026</item>
-    </style>
-</resources>
