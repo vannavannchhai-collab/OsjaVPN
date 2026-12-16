@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import Network
 import NetworkExtension
@@ -23,6 +24,8 @@ class VPNManager: ObservableObject {
     private let selectedKey = "osjavpn_selected_v1"
     private let rawUrlKey = "osjavpn_raw_url_v1"
     private var timer: Timer?
+    private var lastRxBytes: UInt64 = 0
+    private var lastTxBytes: UInt64 = 0
 
     var selectedConfig: VPNConfig? {
         configs.first(where: { $0.id == selectedConfigID }) ?? configs.first
@@ -182,24 +185,32 @@ class VPNManager: ObservableObject {
             return
         }
         let conn = NWConnection(host: nwHost, port: nwPort, using: .tcp)
+        let lock = NSLock()
+        var finished = false
+        let finish: (Int) -> Void = { value in
+            lock.lock()
+            let already = finished
+            finished = true
+            lock.unlock()
+            if !already {
+                conn.cancel()
+                completion(value)
+            }
+        }
         conn.stateUpdateHandler = { state in
             switch state {
             case .ready:
                 let ms = Int(Date().timeIntervalSince(start) * 1000)
-                conn.cancel()
-                completion(max(1, ms))
+                finish(max(1, ms))
             case .failed, .cancelled:
-                conn.cancel()
-                completion(-1)
+                finish(-1)
             default:
                 break
             }
         }
         conn.start(queue: .global(qos: .utility))
         DispatchQueue.global().asyncAfter(deadline: .now() + 4.0) {
-            if conn.state != .ready {
-                conn.cancel()
-            }
+            finish(-1)
         }
     }
 
@@ -349,12 +360,48 @@ class VPNManager: ObservableObject {
         }
     }
 
+    private func readUtunBytes() -> (rx: UInt64, tx: UInt64) {
+        var ifaddr: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&ifaddr) == 0, let firstAddr = ifaddr else { return (0, 0) }
+        defer { freeifaddrs(ifaddr) }
+        var rx: UInt64 = 0
+        var tx: UInt64 = 0
+        var ptr: UnsafeMutablePointer<ifaddrs>? = firstAddr
+        while let cur = ptr {
+            let addr = cur.pointee
+            if let namePtr = addr.ifa_name,
+               let sa = addr.ifa_addr,
+               sa.pointee.sa_family == UInt8(AF_LINK),
+               let dataPtr = addr.ifa_data {
+                let name = String(cString: namePtr)
+                if name.hasPrefix("utun") {
+                    let networkData = dataPtr.assumingMemoryBound(to: if_data.self).pointee
+                    rx &+= UInt64(networkData.ifi_ibytes)
+                    tx &+= UInt64(networkData.ifi_obytes)
+                }
+            }
+            ptr = cur.pointee.ifa_next
+        }
+        return (rx, tx)
+    }
+
     private func startTimer() {
         timer?.invalidate()
         connectedSeconds = 0
+        let initial = readUtunBytes()
+        lastRxBytes = initial.rx
+        lastTxBytes = initial.tx
         timer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
             Task { @MainActor in
-                self?.connectedSeconds += 1
+                guard let self else { return }
+                self.connectedSeconds += 1
+                let current = self.readUtunBytes()
+                let deltaRx = current.rx >= self.lastRxBytes ? current.rx - self.lastRxBytes : 0
+                let deltaTx = current.tx >= self.lastTxBytes ? current.tx - self.lastTxBytes : 0
+                self.lastRxBytes = current.rx
+                self.lastTxBytes = current.tx
+                self.downloadMbps = Double(deltaRx) * 8.0 / 1_000_000.0
+                self.uploadMbps = Double(deltaTx) * 8.0 / 1_000_000.0
             }
         }
     }
