@@ -137,6 +137,10 @@ struct VPNConfig: Identifiable, Codable, Equatable {
             streamSettings["grpcSettings"] = ["serviceName": wsPath.trimmingCharacters(in: CharacterSet(charactersIn: "/"))]
         }
 
+        let useLocalRelay = (protocolType == .vless && (security.isEmpty || security == "none"))
+        let targetAddr = useLocalRelay ? "127.0.0.1" : server
+        let targetPort = useLocalRelay ? 10810 : port
+
         let outbound: [String: Any]
         switch protocolType {
         case .vless:
@@ -145,7 +149,7 @@ struct VPNConfig: Identifiable, Codable, Equatable {
             outbound = [
                 "tag": "proxy",
                 "protocol": "vless",
-                "settings": ["vnext": [["address": server, "port": port, "users": [user]]]],
+                "settings": ["vnext": [["address": targetAddr, "port": targetPort, "users": [user]]]],
                 "streamSettings": streamSettings
             ]
         case .vmess:
@@ -171,16 +175,39 @@ struct VPNConfig: Identifiable, Codable, Equatable {
             ]
         }
 
+        var inbounds: [[String: Any]] = [[
+            "tag": "tun",
+            "protocol": "tun",
+            "settings": ["name": "utun", "MTU": 1500],
+            "sniffing": ["enabled": true, "destOverride": ["http", "tls", "quic"]]
+        ]]
+        var rules: [[String: Any]] = [
+            ["type": "field", "ip": ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8", "169.254.0.0/16", "::1/128", "fc00::/7", "fe80::/10"], "outboundTag": "direct"]
+        ]
+        if useLocalRelay {
+            inbounds.append([
+                "tag": "vless-relay-in",
+                "listen": "127.0.0.1",
+                "port": 10810,
+                "protocol": "dokodemo-door",
+                "settings": [
+                    "address": server,
+                    "port": port,
+                    "network": "tcp,udp"
+                ]
+            ])
+            rules.insert([
+                "type": "field",
+                "inboundTag": ["vless-relay-in"],
+                "outboundTag": "direct"
+            ], at: 0)
+        }
+
         let root: [String: Any] = [
             "env": ["xray.tun.fd": "__TUN_FD__"],
             "log": ["loglevel": "warning"],
             "dns": ["servers": [dnsServer, "8.8.8.8"]],
-            "inbounds": [[
-                "tag": "tun",
-                "protocol": "tun",
-                "settings": ["name": "utun", "MTU": 1500],
-                "sniffing": ["enabled": true, "destOverride": ["http", "tls", "quic"]]
-            ]],
+            "inbounds": inbounds,
             "outbounds": [
                 outbound,
                 ["tag": "direct", "protocol": "freedom"],
@@ -188,9 +215,7 @@ struct VPNConfig: Identifiable, Codable, Equatable {
             ],
             "routing": [
                 "domainStrategy": "AsIs",
-                "rules": [
-                    ["type": "field", "ip": ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8", "169.254.0.0/16", "::1/128", "fc00::/7", "fe80::/10"], "outboundTag": "direct"]
-                ]
+                "rules": rules
             ]
         ]
 
