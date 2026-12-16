@@ -14,6 +14,9 @@ class VPNManager: ObservableObject {
     @Published var connectedSeconds: Int = 0
     @Published var downloadMbps: Double = 0.0
     @Published var uploadMbps: Double = 0.0
+    @Published var totalRxBytes: UInt64 = 0
+    @Published var totalTxBytes: UInt64 = 0
+    @Published var isPingingSelected: Bool = false
     @Published var lastError: String?
     @Published var logs: [String] = []
 
@@ -24,8 +27,12 @@ class VPNManager: ObservableObject {
     private let selectedKey = "osjavpn_selected_v1"
     private let rawUrlKey = "osjavpn_raw_url_v1"
     private var timer: Timer?
+    private var activeManager: NETunnelProviderManager?
     private var lastRxBytes: UInt64 = 0
     private var lastTxBytes: UInt64 = 0
+    private var initialRxBytes: UInt64 = 0
+    private var initialTxBytes: UInt64 = 0
+    private var hasBaselineBytes: Bool = false
 
     var selectedConfig: VPNConfig? {
         configs.first(where: { $0.id == selectedConfigID }) ?? configs.first
@@ -34,6 +41,18 @@ class VPNManager: ObservableObject {
     init() {
         loadConfigs()
         observeVPNStatus()
+        refreshManagerState()
+        pingSelected()
+    }
+
+    func refreshManagerState() {
+        NETunnelProviderManager.loadAllFromPreferences { [weak self] managers, _ in
+            Task { @MainActor in
+                guard let self, let manager = managers?.first else { return }
+                self.activeManager = manager
+                self.applyConnectionStatus(manager.connection)
+            }
+        }
     }
 
     func log(_ msg: String) {
@@ -82,6 +101,7 @@ class VPNManager: ObservableObject {
         if added > 0 {
             saveConfigs()
             log("Imported \(added) server(s)")
+            pingSelected()
         }
         return added
     }
@@ -126,6 +146,7 @@ class VPNManager: ObservableObject {
                     selectedConfigID = configs.first?.id
                 }
                 saveConfigs()
+                pingSelected()
             }
             log("GitHub Raw updated: \(parsedList.count) server(s)")
             return parsedList.count
@@ -164,17 +185,70 @@ class VPNManager: ObservableObject {
         saveConfigs()
     }
 
+    func pingSelected() {
+        guard let config = selectedConfig else { return }
+        isPingingSelected = true
+        if isConnected {
+            measureConnectedPing { [weak self] ms in
+                Task { @MainActor in
+                    guard let self else { return }
+                    self.isPingingSelected = false
+                    if let idx = self.configs.firstIndex(where: { $0.id == config.id }) {
+                        self.configs[idx].pingMs = ms
+                    }
+                }
+            }
+        } else {
+            measureTCPPing(host: config.server, port: config.port) { [weak self] ms in
+                Task { @MainActor in
+                    guard let self else { return }
+                    self.isPingingSelected = false
+                    if let idx = self.configs.firstIndex(where: { $0.id == config.id }) {
+                        self.configs[idx].pingMs = ms
+                    }
+                }
+            }
+        }
+    }
+
     func pingAll() {
         log("Pinging \(configs.count) server(s)...")
         for index in configs.indices {
             let config = configs[index]
-            measureTCPPing(host: config.server, port: config.port) { [weak self] ms in
-                Task { @MainActor in
-                    guard let self, let idx = self.configs.firstIndex(where: { $0.id == config.id }) else { return }
-                    self.configs[idx].pingMs = ms
+            if isConnected && config.id == selectedConfig?.id {
+                measureConnectedPing { [weak self] ms in
+                    Task { @MainActor in
+                        guard let self, let idx = self.configs.firstIndex(where: { $0.id == config.id }) else { return }
+                        self.configs[idx].pingMs = ms
+                    }
+                }
+            } else {
+                measureTCPPing(host: config.server, port: config.port) { [weak self] ms in
+                    Task { @MainActor in
+                        guard let self, let idx = self.configs.firstIndex(where: { $0.id == config.id }) else { return }
+                        self.configs[idx].pingMs = ms
+                    }
                 }
             }
         }
+    }
+
+    private func measureConnectedPing(completion: @escaping (Int) -> Void) {
+        guard let url = URL(string: "https://cp.cloudflare.com/generate_204") else {
+            completion(-1)
+            return
+        }
+        var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalAndRemoteCacheData, timeoutInterval: 4.0)
+        req.httpMethod = "HEAD"
+        let start = Date()
+        URLSession.shared.dataTask(with: req) { _, response, error in
+            if error == nil, let http = response as? HTTPURLResponse, (200...399).contains(http.statusCode) {
+                let ms = Int(Date().timeIntervalSince(start) * 1000)
+                completion(max(1, ms))
+            } else {
+                completion(-1)
+            }
+        }.resume()
     }
 
     private func measureTCPPing(host: String, port: Int, completion: @escaping (Int) -> Void) {
@@ -247,6 +321,7 @@ class VPNManager: ObservableObject {
                 }
 
                 let manager = managers?.first ?? NETunnelProviderManager()
+                self.activeManager = manager
                 let proto = NETunnelProviderProtocol()
                 proto.providerBundleIdentifier = "com.vannchhai.osjavpn.tunnel"
                 proto.serverAddress = "\(config.server):\(config.port)"
@@ -304,8 +379,55 @@ class VPNManager: ObservableObject {
         statusText = "ភ្ជាប់ VPN"
         downloadMbps = 0.0
         uploadMbps = 0.0
+        totalRxBytes = 0
+        totalTxBytes = 0
         stopTimer()
         log("Disconnected")
+    }
+
+    private func applyConnectionStatus(_ conn: NEVPNConnection) {
+        switch conn.status {
+        case .connected:
+            isConnected = true
+            isConnecting = false
+            lastError = nil
+            statusText = "បានភ្ជាប់"
+            startTimer(for: conn)
+            log("Xray-core Tunnel Connected")
+            pingSelected()
+        case .connecting, .reasserting:
+            isConnected = false
+            isConnecting = true
+            statusText = "កំពុងភ្ជាប់..."
+        case .disconnecting:
+            statusText = "កំពុងផ្តាច់..."
+        case .disconnected, .invalid:
+            isConnected = false
+            isConnecting = false
+            statusText = "ភ្ជាប់ VPN"
+            downloadMbps = 0.0
+            uploadMbps = 0.0
+            totalRxBytes = 0
+            totalTxBytes = 0
+            stopTimer()
+            if let tLogs = UserDefaults(suiteName: "group.com.vannchhai.osjavpn")?.stringArray(forKey: "tunnel_logs") {
+                for entry in tLogs.reversed() { log(entry) }
+            }
+            if #available(iOS 16.0, *) {
+                conn.fetchLastDisconnectError { err in
+                    if let err {
+                        Task { @MainActor in
+                            if !self.isConnected {
+                                self.lastError = err.localizedDescription
+                            }
+                            self.log("Disconnect error: \(err.localizedDescription)")
+                        }
+                    }
+                }
+            }
+        @unknown default:
+            break
+        }
     }
 
     private func observeVPNStatus() {
@@ -316,51 +438,13 @@ class VPNManager: ObservableObject {
         ) { [weak self] notification in
             guard let conn = notification.object as? NEVPNConnection else { return }
             Task { @MainActor in
-                guard let self else { return }
-                switch conn.status {
-                case .connected:
-                    self.isConnected = true
-                    self.isConnecting = false
-                    self.lastError = nil
-                    self.statusText = "បានភ្ជាប់"
-                    self.startTimer()
-                    self.log("Xray-core Tunnel Connected")
-                case .connecting, .reasserting:
-                    self.isConnected = false
-                    self.isConnecting = true
-                    self.statusText = "កំពុងភ្ជាប់..."
-                case .disconnecting:
-                    self.statusText = "កំពុងផ្តាច់..."
-                case .disconnected, .invalid:
-                    self.isConnected = false
-                    self.isConnecting = false
-                    self.statusText = "ភ្ជាប់ VPN"
-                    self.downloadMbps = 0.0
-                    self.uploadMbps = 0.0
-                    self.stopTimer()
-                    if let tLogs = UserDefaults(suiteName: "group.com.vannchhai.osjavpn")?.stringArray(forKey: "tunnel_logs") {
-                        for entry in tLogs.reversed() { self.log(entry) }
-                    }
-                    if #available(iOS 16.0, *) {
-                        conn.fetchLastDisconnectError { err in
-                            if let err {
-                                Task { @MainActor in
-                                    if !self.isConnected {
-                                        self.lastError = err.localizedDescription
-                                    }
-                                    self.log("Disconnect error: \(err.localizedDescription)")
-                                }
-                            }
-                        }
-                    }
-                @unknown default:
-                    break
-                }
+                self?.applyConnectionStatus(conn)
             }
         }
     }
 
-    private func readUtunBytes() -> (rx: UInt64, tx: UInt64) {
+    private func readUtunBytes(targetIfName: String? = nil) -> (rx: UInt64, tx: UInt64) {
+        let preferredIf = targetIfName ?? UserDefaults(suiteName: "group.com.vannchhai.osjavpn")?.string(forKey: "tun_if_name")
         var ifaddr: UnsafeMutablePointer<ifaddrs>?
         guard getifaddrs(&ifaddr) == 0, let firstAddr = ifaddr else { return (0, 0) }
         defer { freeifaddrs(ifaddr) }
@@ -374,7 +458,8 @@ class VPNManager: ObservableObject {
                sa.pointee.sa_family == UInt8(AF_LINK),
                let dataPtr = addr.ifa_data {
                 let name = String(cString: namePtr)
-                if name.hasPrefix("utun") {
+                let match = preferredIf != nil ? (name == preferredIf) : name.hasPrefix("utun")
+                if match {
                     let networkData = dataPtr.assumingMemoryBound(to: if_data.self).pointee
                     rx &+= UInt64(networkData.ifi_ibytes)
                     tx &+= UInt64(networkData.ifi_obytes)
@@ -385,23 +470,77 @@ class VPNManager: ObservableObject {
         return (rx, tx)
     }
 
-    private func startTimer() {
+    private func applyTrafficSample(rx: UInt64, tx: UInt64) {
+        if !hasBaselineBytes {
+            initialRxBytes = rx
+            initialTxBytes = tx
+            lastRxBytes = rx
+            lastTxBytes = tx
+            hasBaselineBytes = true
+            totalRxBytes = 0
+            totalTxBytes = 0
+            return
+        }
+        let deltaRx = rx >= lastRxBytes ? rx - lastRxBytes : 0
+        let deltaTx = tx >= lastTxBytes ? tx - lastTxBytes : 0
+        lastRxBytes = rx
+        lastTxBytes = tx
+        totalRxBytes = rx >= initialRxBytes ? rx - initialRxBytes : 0
+        totalTxBytes = tx >= initialTxBytes ? tx - initialTxBytes : 0
+        downloadMbps = Double(deltaRx) * 8.0 / 1_000_000.0
+        uploadMbps = Double(deltaTx) * 8.0 / 1_000_000.0
+    }
+
+    private func pollRealStats() {
+        if let conn = activeManager?.connection {
+            if conn.status != .connected {
+                applyConnectionStatus(conn)
+                return
+            }
+            if let start = conn.connectedDate {
+                connectedSeconds = max(0, Int(Date().timeIntervalSince(start)))
+            } else {
+                connectedSeconds += 1
+            }
+        }
+
+        if let session = activeManager?.connection as? NETunnelProviderSession,
+           let msgData = "stats".data(using: .utf8) {
+            do {
+                try session.sendProviderMessage(msgData) { [weak self] responseData in
+                    Task { @MainActor in
+                        guard let self, self.isConnected else { return }
+                        if let responseData,
+                           let json = try? JSONSerialization.jsonObject(with: responseData) as? [String: Any],
+                           let rxNum = json["rx"] as? NSNumber,
+                           let txNum = json["tx"] as? NSNumber {
+                            self.applyTrafficSample(rx: rxNum.uint64Value, tx: txNum.uint64Value)
+                        } else {
+                            let sample = self.readUtunBytes()
+                            self.applyTrafficSample(rx: sample.rx, tx: sample.tx)
+                        }
+                    }
+                }
+                return
+            } catch {}
+        }
+
+        let sample = readUtunBytes()
+        applyTrafficSample(rx: sample.rx, tx: sample.tx)
+    }
+
+    private func startTimer(for conn: NEVPNConnection? = nil) {
         timer?.invalidate()
-        connectedSeconds = 0
-        let initial = readUtunBytes()
-        lastRxBytes = initial.rx
-        lastTxBytes = initial.tx
+        hasBaselineBytes = false
+        if let start = (conn ?? activeManager?.connection)?.connectedDate {
+            connectedSeconds = max(0, Int(Date().timeIntervalSince(start)))
+        } else {
+            connectedSeconds = 0
+        }
+        pollRealStats()
         timer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
             Task { @MainActor in
-                guard let self else { return }
-                self.connectedSeconds += 1
-                let current = self.readUtunBytes()
-                let deltaRx = current.rx >= self.lastRxBytes ? current.rx - self.lastRxBytes : 0
-                let deltaTx = current.tx >= self.lastTxBytes ? current.tx - self.lastTxBytes : 0
-                self.lastRxBytes = current.rx
-                self.lastTxBytes = current.tx
-                self.downloadMbps = Double(deltaRx) * 8.0 / 1_000_000.0
-                self.uploadMbps = Double(deltaTx) * 8.0 / 1_000_000.0
+                self?.pollRealStats()
             }
         }
     }
@@ -410,5 +549,14 @@ class VPNManager: ObservableObject {
         timer?.invalidate()
         timer = nil
         connectedSeconds = 0
+        hasBaselineBytes = false
+    }
+
+    func formatBytes(_ bytes: UInt64) -> String {
+        let kb = Double(bytes) / 1024.0
+        if kb < 1024.0 { return String(format: "%.0f KB", kb) }
+        let mb = kb / 1024.0
+        if mb < 1024.0 { return String(format: "%.2f MB", mb) }
+        return String(format: "%.2f GB", mb / 1024.0)
     }
 }
