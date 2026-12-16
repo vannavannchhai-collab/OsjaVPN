@@ -1,9 +1,11 @@
+import Darwin
 import Foundation
 import NetworkExtension
 import LibXray
 
 class PacketTunnelProvider: NEPacketTunnelProvider {
     private let sharedDefaults = UserDefaults(suiteName: "group.com.vannchhai.osjavpn")
+    private var activeTunIfName: String?
 
     private func tlog(_ msg: String) {
         var list = sharedDefaults?.stringArray(forKey: "tunnel_logs") ?? []
@@ -21,6 +23,7 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
 
     override func startTunnel(options: [String : NSObject]?, completionHandler: @escaping (Error?) -> Void) {
         sharedDefaults?.removeObject(forKey: "tunnel_logs")
+        sharedDefaults?.removeObject(forKey: "tun_if_name")
         tlog("startTunnel")
         let proto = self.protocolConfiguration as? NETunnelProviderProtocol
         let xrayJsonTemplate = proto?.providerConfiguration?["xrayJson"] as? String ?? ""
@@ -42,8 +45,14 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
                 return
             }
 
-            let tunFd = self.resolveTunFd()
-            self.tlog("tunFd=\(tunFd)")
+            let resolved = self.resolveTunFd()
+            let tunFd = resolved.fd
+            self.activeTunIfName = resolved.ifName
+            if let ifName = resolved.ifName {
+                self.sharedDefaults?.set(ifName, forKey: "tun_if_name")
+                self.sharedDefaults?.synchronize()
+            }
+            self.tlog("tunFd=\(tunFd) if=\(resolved.ifName ?? "none")")
             if tunFd < 0 {
                 completionHandler(NSError(domain: "OsjaVPN", code: -2, userInfo: [NSLocalizedDescriptionKey: "Cannot find utun file descriptor"]))
                 return
@@ -78,22 +87,64 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
     override func stopTunnel(with reason: NEProviderStopReason, completionHandler: @escaping () -> Void) {
         let stopReq = "{\"apiVersion\":3,\"method\":\"stopXray\"}"
         _ = LibXrayInvoke(stopReq)
+        sharedDefaults?.removeObject(forKey: "tun_if_name")
+        activeTunIfName = nil
         completionHandler()
     }
 
-    private func resolveTunFd() -> Int32 {
-        // Scan for utun file descriptor using POSIX getsockopt (crash-free on iOS 16+)
+    override func handleAppMessage(_ messageData: Data, completionHandler: ((Data?) -> Void)?) {
+        let msg = String(data: messageData, encoding: .utf8) ?? ""
+        if msg == "stats" {
+            let stats = readInterfaceBytes(targetIf: activeTunIfName)
+            let payload: [String: Any] = [
+                "rx": stats.rx,
+                "tx": stats.tx,
+                "ifName": activeTunIfName ?? ""
+            ]
+            let data = try? JSONSerialization.data(withJSONObject: payload)
+            completionHandler?(data)
+            return
+        }
+        completionHandler?(nil)
+    }
+
+    private func readInterfaceBytes(targetIf: String?) -> (rx: UInt64, tx: UInt64) {
+        var ifaddr: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&ifaddr) == 0, let firstAddr = ifaddr else { return (0, 0) }
+        defer { freeifaddrs(ifaddr) }
+        var rx: UInt64 = 0
+        var tx: UInt64 = 0
+        var ptr: UnsafeMutablePointer<ifaddrs>? = firstAddr
+        while let cur = ptr {
+            let addr = cur.pointee
+            if let namePtr = addr.ifa_name,
+               let sa = addr.ifa_addr,
+               sa.pointee.sa_family == UInt8(AF_LINK),
+               let dataPtr = addr.ifa_data {
+                let name = String(cString: namePtr)
+                let match = targetIf != nil ? (name == targetIf) : name.hasPrefix("utun")
+                if match {
+                    let networkData = dataPtr.assumingMemoryBound(to: if_data.self).pointee
+                    rx &+= UInt64(networkData.ifi_ibytes)
+                    tx &+= UInt64(networkData.ifi_obytes)
+                }
+            }
+            ptr = cur.pointee.ifa_next
+        }
+        return (rx, tx)
+    }
+
+    private func resolveTunFd() -> (fd: Int32, ifName: String?) {
         for fd: Int32 in 3..<4096 {
             var ifName = [CChar](repeating: 0, count: 32)
             var len = socklen_t(ifName.count)
-            // SYSPROTO_CONTROL = 2, UTUN_OPT_IFNAME = 2
             if getsockopt(fd, 2, 2, &ifName, &len) == 0 {
                 let name = String(cString: ifName)
                 if name.hasPrefix("utun") {
-                    return fd
+                    return (fd, name)
                 }
             }
         }
-        return -1
+        return (-1, nil)
     }
 }
