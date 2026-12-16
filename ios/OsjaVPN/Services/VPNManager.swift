@@ -310,6 +310,7 @@ class VPNManager: ObservableObject {
                 case .connected:
                     self.isConnected = true
                     self.isConnecting = false
+                    self.lastError = nil
                     self.statusText = "បានភ្ជាប់"
                     self.startTimer()
                     self.log("Xray-core Tunnel Connected")
@@ -326,11 +327,16 @@ class VPNManager: ObservableObject {
                     self.downloadMbps = 0.0
                     self.uploadMbps = 0.0
                     self.stopTimer()
+                    if let tLogs = UserDefaults(suiteName: "group.com.vannchhai.osjavpn")?.stringArray(forKey: "tunnel_logs") {
+                        for entry in tLogs.reversed() { self.log(entry) }
+                    }
                     if #available(iOS 16.0, *) {
                         conn.fetchLastDisconnectError { err in
                             if let err {
                                 Task { @MainActor in
-                                    self.lastError = err.localizedDescription
+                                    if !self.isConnected {
+                                        self.lastError = err.localizedDescription
+                                    }
                                     self.log("Disconnect error: \(err.localizedDescription)")
                                 }
                             }
