@@ -239,6 +239,9 @@ class VPNManager: ObservableObject {
                 let proto = NETunnelProviderProtocol()
                 proto.providerBundleIdentifier = "com.vannchhai.osjavpn.tunnel"
                 proto.serverAddress = "\(config.server):\(config.port)"
+                if #available(iOS 14.2, *) {
+                    proto.excludeLocalNetworks = true
+                }
                 proto.providerConfiguration = [
                     "rawURI": config.rawURI,
                     "xrayJson": xrayJson
@@ -256,7 +259,15 @@ class VPNManager: ObservableObject {
                             self.lastError = saveError.localizedDescription
                             return
                         }
-                        manager.loadFromPreferences { _ in
+                        manager.loadFromPreferences { loadErr in
+                            if let loadErr {
+                                Task { @MainActor in
+                                    self.isConnecting = false
+                                    self.statusText = "ភ្ជាប់ VPN"
+                                    self.lastError = loadErr.localizedDescription
+                                }
+                                return
+                            }
                             do {
                                 try manager.connection.startVPNTunnel()
                             } catch {
@@ -315,6 +326,16 @@ class VPNManager: ObservableObject {
                     self.downloadMbps = 0.0
                     self.uploadMbps = 0.0
                     self.stopTimer()
+                    if #available(iOS 16.0, *) {
+                        conn.fetchLastDisconnectError { err in
+                            if let err {
+                                Task { @MainActor in
+                                    self.lastError = err.localizedDescription
+                                    self.log("Disconnect error: \(err.localizedDescription)")
+                                }
+                            }
+                        }
+                    }
                 @unknown default:
                     break
                 }
