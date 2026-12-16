@@ -55,6 +55,10 @@ data class VpnConfig(
             }
         }
 
+        val useLocalRelay = (protocol == "VLESS" && (security.isEmpty() || security == "none"))
+        val targetAddr = if (useLocalRelay) "127.0.0.1" else host
+        val targetPort = if (useLocalRelay) 10810 else port
+
         val outbound = JSONObject().apply {
             put("tag", "proxy")
             when (protocol) {
@@ -67,8 +71,8 @@ data class VpnConfig(
                     }
                     put("settings", JSONObject().apply {
                         put("vnext", JSONArray().put(JSONObject().apply {
-                            put("address", host)
-                            put("port", port)
+                            put("address", targetAddr)
+                            put("port", targetPort)
                             put("users", JSONArray().put(user))
                         }))
                     })
@@ -120,7 +124,7 @@ data class VpnConfig(
             put("dns", JSONObject().apply {
                 put("servers", JSONArray().put(dnsServer).put("8.8.8.8"))
             })
-            put("inbounds", JSONArray().put(JSONObject().apply {
+            val inboundsArr = JSONArray().put(JSONObject().apply {
                 put("tag", "tun")
                 put("protocol", "tun")
                 put("settings", JSONObject().apply {
@@ -131,7 +135,41 @@ data class VpnConfig(
                     put("enabled", true)
                     put("destOverride", JSONArray().put("http").put("tls").put("quic"))
                 })
-            }))
+            })
+            val rulesArr = JSONArray()
+            if (useLocalRelay) {
+                inboundsArr.put(JSONObject().apply {
+                    put("tag", "vless-relay-in")
+                    put("listen", "127.0.0.1")
+                    put("port", 10810)
+                    put("protocol", "dokodemo-door")
+                    put("settings", JSONObject().apply {
+                        put("address", host)
+                        put("port", port)
+                        put("network", "tcp,udp")
+                    })
+                })
+                rulesArr.put(JSONObject().apply {
+                    put("type", "field")
+                    put("inboundTag", JSONArray().put("vless-relay-in"))
+                    put("outboundTag", "direct")
+                })
+            }
+            rulesArr.put(JSONObject().apply {
+                put("type", "field")
+                put("ip", JSONArray().apply {
+                    put("10.0.0.0/8")
+                    put("172.16.0.0/12")
+                    put("192.168.0.0/16")
+                    put("127.0.0.0/8")
+                    put("169.254.0.0/16")
+                    put("::1/128")
+                    put("fc00::/7")
+                    put("fe80::/10")
+                })
+                put("outboundTag", "direct")
+            })
+            put("inbounds", inboundsArr)
             put("outbounds", JSONArray()
                 .put(outbound)
                 .put(JSONObject().apply { put("tag", "direct"); put("protocol", "freedom") })
@@ -139,11 +177,7 @@ data class VpnConfig(
             )
             put("routing", JSONObject().apply {
                 put("domainStrategy", "AsIs")
-                put("rules", JSONArray().put(JSONObject().apply {
-                    put("type", "field")
-                    put("ip", JSONArray().put("geoip:private"))
-                    put("outboundTag", "direct")
-                }))
+                put("rules", rulesArr)
             })
         }
         return root.toString()
