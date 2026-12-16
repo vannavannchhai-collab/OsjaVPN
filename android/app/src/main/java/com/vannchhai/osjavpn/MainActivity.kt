@@ -357,7 +357,7 @@ class MainActivity : AppCompatActivity() {
         }
         val serverInfo = TextView(this).apply {
             text = if (active != null) {
-                "🌐  ${active.name}\n      ${active.protocol} • ${active.host}:${active.port}"
+                "🌐  ${active.name}\n      ${active.protocol} • Xray Tunnel"
             } else {
                 "🌐  ជ្រើសរើសម៉ាស៊ីនមេ\n      ចុចដើម្បីបន្ថែម ឬអាប់ដេត"
             }
@@ -490,7 +490,7 @@ class MainActivity : AppCompatActivity() {
             val isSelected = cfg.id == (selectedId ?: configs.firstOrNull()?.id)
             val pingLabel = cfg.pingMs?.let { if (it > 0) " • ${it} ms" else " • Timeout" } ?: ""
             val card = TextView(this).apply {
-                text = "${if (isSelected) "✓ " else ""}${cfg.name}\n${cfg.protocol} • ${cfg.host}:${cfg.port}$pingLabel"
+                text = "${if (isSelected) "✓ " else ""}${cfg.name}\n${cfg.protocol} • Xray Tunnel$pingLabel"
                 textSize = 14f
                 setTextColor(Color.WHITE)
                 background = glassCard(18f, Color.parseColor(if (isSelected) "#00E5FF" else "#33FFFFFF"), if (isSelected) "#CC112A4A" else "#CC0B162C")
