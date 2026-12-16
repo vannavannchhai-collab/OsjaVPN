@@ -41,6 +41,9 @@ targets:
         INFOPLIST_FILE: OsjaVPNTunnel/Info.plist
         CODE_SIGN_ENTITLEMENTS: OsjaVPNTunnel/OsjaVPNTunnel.entitlements
         GENERATE_INFOPLIST_FILE: NO
+        OTHER_LDFLAGS:
+          - "$(inherited)"
+          - "-lresolv"
         MARKETING_VERSION: "1.0.0"
         CURRENT_PROJECT_VERSION: "1"
     dependencies:
