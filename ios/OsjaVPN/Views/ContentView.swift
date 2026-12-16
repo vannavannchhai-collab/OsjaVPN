@@ -234,7 +234,7 @@ struct ContentView: View {
                             .font(.system(size: 15, weight: .bold))
                             .foregroundColor(.white)
                             .lineLimit(1)
-                        Text(vpn.selectedConfig != nil ? "\(vpn.selectedConfig!.protocolType.rawValue) • \(vpn.selectedConfig!.server)" : "ចុចដើម្បីបន្ថែម ឬអាប់ដេតម៉ាស៊ីនមេ")
+                        Text(vpn.selectedConfig != nil ? "\(vpn.selectedConfig!.protocolType.rawValue) • Xray Tunnel" : "ចុចដើម្បីបន្ថែម ឬអាប់ដេតម៉ាស៊ីនមេ")
                             .font(.caption)
                             .foregroundColor(.white.opacity(0.75))
                             .lineLimit(1)
@@ -421,7 +421,7 @@ struct ContentView: View {
                                     .font(.subheadline.bold())
                                     .foregroundColor(.white)
                                     .lineLimit(1)
-                                Text("\(cfg.protocolType.rawValue) • \(cfg.server):\(cfg.port)")
+                                Text("\(cfg.protocolType.rawValue) • Xray Tunnel")
                                     .font(.caption2)
                                     .foregroundColor(.white.opacity(0.75))
                             }
