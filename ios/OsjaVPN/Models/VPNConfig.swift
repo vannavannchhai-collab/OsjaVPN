@@ -206,6 +206,7 @@ struct VPNConfig: Identifiable, Codable, Equatable {
         let root: [String: Any] = [
             "env": ["xray.tun.fd": "__TUN_FD__"],
             "log": ["loglevel": "warning"],
+            "policy": ["levels": ["0": ["bufferSize": 64, "connIdle": 60]]],
             "dns": ["servers": [dnsServer, "8.8.8.8"]],
             "inbounds": inbounds,
             "outbounds": [
