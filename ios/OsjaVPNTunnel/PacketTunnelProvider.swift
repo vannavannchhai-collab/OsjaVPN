@@ -8,11 +8,11 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         let xrayJsonTemplate = proto?.providerConfiguration?["xrayJson"] as? String ?? ""
 
         let settings = NEPacketTunnelNetworkSettings(tunnelRemoteAddress: "127.0.0.1")
-        let ipv4 = NEIPv4Settings(addresses: ["10.0.0.2"], subnetMasks: ["255.255.255.0"])
+        let ipv4 = NEIPv4Settings(addresses: ["10.131.0.2"], subnetMasks: ["255.255.255.252"])
         ipv4.includedRoutes = [NEIPv4Route.default()]
         settings.ipv4Settings = ipv4
         settings.dnsSettings = NEDNSSettings(servers: ["1.1.1.1", "8.8.8.8"])
-        settings.mtu = 1400
+        settings.mtu = 1500
 
         setTunnelNetworkSettings(settings) { [weak self] error in
             if let error {
@@ -25,6 +25,10 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
             }
 
             let tunFd = self.resolveTunFd()
+            if tunFd < 0 {
+                completionHandler(NSError(domain: "OsjaVPN", code: -2, userInfo: [NSLocalizedDescriptionKey: "Cannot find utun file descriptor"]))
+                return
+            }
             let finalXrayJson = xrayJsonTemplate.replacingOccurrences(of: "__TUN_FD__", with: "\(tunFd)")
 
             let invokeReq: [String: Any] = [
@@ -58,11 +62,8 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
     }
 
     private func resolveTunFd() -> Int32 {
-        if let fd = self.packetFlow.value(forKeyPath: "socket.fileDescriptor") as? Int32, fd >= 0 {
-            return fd
-        }
-        // Fallback scan for utun file descriptor using POSIX getsockopt (iOS SDK safe)
-        for fd: Int32 in 0..<1024 {
+        // Scan for utun file descriptor using POSIX getsockopt (crash-free on iOS 16+)
+        for fd: Int32 in 3..<4096 {
             var ifName = [CChar](repeating: 0, count: 32)
             var len = socklen_t(ifName.count)
             // SYSPROTO_CONTROL = 2, UTUN_OPT_IFNAME = 2
