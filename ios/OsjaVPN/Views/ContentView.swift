@@ -118,7 +118,7 @@ struct ContentView: View {
                 }
             }
 
-            Text("លឿន • សុវត្ថិភាព • គ្មានដែនកំណត់")
+            Text("បង្កើតដោយ|@idgafidgaf3")
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundColor(.white.opacity(0.92))
         }
@@ -399,7 +399,7 @@ struct ContentView: View {
 
     private var statsTabView: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("ស្ថិតិ និងកំណត់ហេតុ")
+            Text("ស្ថិតិនិងកំណត់ហេតុ")
                 .font(.headline)
                 .foregroundColor(.white)
                 .padding(.top, 12)
