@@ -3,6 +3,12 @@ import NetworkExtension
 import LibXray
 
 class PacketTunnelProvider: NEPacketTunnelProvider {
+    override init() {
+        setenv("GOGC", "20", 1)
+        setenv("GOMEMLIMIT", "28MiB", 1)
+        super.init()
+    }
+
     override func startTunnel(options: [String : NSObject]?, completionHandler: @escaping (Error?) -> Void) {
         let proto = self.protocolConfiguration as? NETunnelProviderProtocol
         let xrayJsonTemplate = proto?.providerConfiguration?["xrayJson"] as? String ?? ""
