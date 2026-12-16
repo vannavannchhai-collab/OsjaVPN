@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
+import android.net.TrafficStats
 import android.net.VpnService
 import android.os.Bundle
 import android.os.Handler
@@ -42,13 +43,30 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var contentContainer: FrameLayout
     private lateinit var timerText: TextView
+    private lateinit var downTxt: TextView
+    private lateinit var upTxt: TextView
+    private var lastRxBytes: Long = 0L
+    private var lastTxBytes: Long = 0L
     private val handler = Handler(Looper.getMainLooper())
     private val timerRunnable = object : Runnable {
         override fun run() {
             if (OsjaVpnService.isRunning) {
                 connectedSeconds++
+                val (rx, tx) = readTunnelBytes()
+                val dRx = if (rx >= lastRxBytes) rx - lastRxBytes else 0L
+                val dTx = if (tx >= lastTxBytes) tx - lastTxBytes else 0L
+                lastRxBytes = rx
+                lastTxBytes = tx
+                val downMbps = dRx * 8.0 / 1_000_000.0
+                val upMbps = dTx * 8.0 / 1_000_000.0
                 if (::timerText.isInitialized) {
-                    timerText.text = formatDuration(connectedSeconds)
+                    timerText.text = "⏱  ${formatDuration(connectedSeconds)}"
+                }
+                if (::downTxt.isInitialized) {
+                    downTxt.text = String.format("⬇  %.2f Mbps\n     ទាញយក", downMbps)
+                }
+                if (::upTxt.isInitialized) {
+                    upTxt.text = String.format("⬆  %.2f Mbps\n     បង្ហោះ", upMbps)
                 }
                 handler.postDelayed(this, 1000)
             }
@@ -140,13 +158,13 @@ class MainActivity : AppCompatActivity() {
         }
         val title = TextView(this).apply {
             text = "OsjaVPN"
-            textSize = 18f
+            textSize = 26f
             setTextColor(Color.parseColor("#00D9FF"))
             setTypeface(null, android.graphics.Typeface.BOLD_ITALIC)
             gravity = Gravity.CENTER
         }
         val subtitle = TextView(this).apply {
-            text = "បង្កើតដោយ|@idgafidgaf3"
+            text = "លឿន • សុវត្ថិភាព • គ្មានដែនកំណត់"
             textSize = 12f
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
@@ -229,7 +247,7 @@ class MainActivity : AppCompatActivity() {
 
         val connected = OsjaVpnService.isRunning
         val powerBtn = Button(this).apply {
-            text = if (connected) "បានភ្ជាប់" else "ចុចភ្ជាប់"
+            text = if (connected) "បានភ្ជាប់" else "ភ្ជាប់ VPN"
             textSize = 15f
             setTextColor(Color.WHITE)
             setTypeface(null, android.graphics.Typeface.BOLD)
@@ -282,15 +300,15 @@ class MainActivity : AppCompatActivity() {
                 ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = 24 }
         }
-        val downTxt = TextView(this).apply {
-            text = "⬇  0.0 Mbps\n     ទាញយក"
+        downTxt = TextView(this).apply {
+            text = "⬇  0.00 Mbps\n     ទាញយក"
             textSize = 14f
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         }
-        val upTxt = TextView(this).apply {
-            text = "⬆  0.0 Mbps\n     បង្ហោះ"
+        upTxt = TextView(this).apply {
+            text = "⬆  0.00 Mbps\n     បង្ហោះ"
             textSize = 14f
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
@@ -477,6 +495,9 @@ class MainActivity : AppCompatActivity() {
         startService(intent)
         OsjaVpnService.isRunning = true
         connectedSeconds = 0
+        val initBytes = readTunnelBytes()
+        lastRxBytes = initBytes.first
+        lastTxBytes = initBytes.second
         handler.postDelayed(timerRunnable, 1000)
         renderTab()
     }
@@ -508,10 +529,10 @@ class MainActivity : AppCompatActivity() {
     private fun syncFromGitHubRaw() {
         val urlStr = githubRawUrl.trim()
         if (urlStr.isEmpty()) {
-            Toast.makeText(this, "សូមបញ្ចូល url", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "សូមបញ្ចូល GitHub Raw URL", Toast.LENGTH_SHORT).show()
             return
         }
-        Toast.makeText(this, "កំពុងទាញយក...", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, "កំពុងទាញយកពី GitHub Raw...", Toast.LENGTH_SHORT).show()
         thread {
             try {
                 val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
@@ -547,7 +568,7 @@ class MainActivity : AppCompatActivity() {
                         saveConfigs()
                         renderTab()
                     }
-                    Toast.makeText(this, "បានអាប់ដេត ${parsed.size} server(s)", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, "អាប់ដេតបាន ${parsed.size} server(s)", Toast.LENGTH_SHORT).show()
                 }
             } catch (e: Exception) {
                 runOnUiThread {
@@ -590,6 +611,26 @@ class MainActivity : AppCompatActivity() {
                 runOnUiThread { if (currentTab == 1) renderTab() }
             }
         }
+    }
+
+    private fun readTunnelBytes(): Pair<Long, Long> {
+        try {
+            val lines = java.io.File("/proc/net/dev").readLines()
+            for (line in lines) {
+                val trimmed = line.trim()
+                if (trimmed.startsWith("tun0:")) {
+                    val parts = trimmed.substringAfter(":").trim().split(Regex("\\s+"))
+                    if (parts.size >= 9) {
+                        val rx = parts[0].toLongOrNull() ?: 0L
+                        val tx = parts[8].toLongOrNull() ?: 0L
+                        return Pair(rx, tx)
+                    }
+                }
+            }
+        } catch (_: Exception) {}
+        val rx = TrafficStats.getTotalRxBytes().coerceAtLeast(0L)
+        val tx = TrafficStats.getTotalTxBytes().coerceAtLeast(0L)
+        return Pair(rx, tx)
     }
 
     private fun formatDuration(total: Int): String {
