@@ -32,7 +32,8 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         let ipv4 = NEIPv4Settings(addresses: ["10.131.0.2"], subnetMasks: ["255.255.255.252"])
         ipv4.includedRoutes = [NEIPv4Route.default()]
         settings.ipv4Settings = ipv4
-        settings.dnsSettings = NEDNSSettings(servers: ["1.1.1.1", "8.8.8.8"])
+        let dnsList = (proto?.providerConfiguration?["dnsServers"] as? [String]) ?? ["1.1.1.1", "8.8.8.8"]
+        settings.dnsSettings = NEDNSSettings(servers: dnsList)
         settings.mtu = 1500
 
         setTunnelNetworkSettings(settings) { [weak self] error in
