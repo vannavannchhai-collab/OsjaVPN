@@ -1,5 +1,9 @@
 package com.vannchhai.osjavpn
 
+import android.animation.Animator
+import android.animation.AnimatorSet
+import android.animation.ObjectAnimator
+import android.animation.ValueAnimator
 import android.app.Activity
 import android.content.ClipboardManager
 import android.content.Context
@@ -15,12 +19,17 @@ import android.os.Looper
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.animation.AccelerateDecelerateInterpolator
+import android.view.animation.DecelerateInterpolator
+import android.view.animation.LinearInterpolator
+import android.view.animation.OvershootInterpolator
 import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
@@ -40,10 +49,13 @@ class MainActivity : AppCompatActivity() {
     private var selectedId: String? = null
     private var githubRawUrl: String = "https://raw.githubusercontent.com/vannavannchhai-collab/OsjaVPN/main/servers.txt"
     private var currentTab = 0
+    private var blockAds = true
     private var connectedSeconds = 0
 
     private lateinit var contentContainer: FrameLayout
     private val navViews = mutableListOf<TextView>()
+    private val activeAnimators = mutableListOf<Animator>()
+    private val persistentAnimators = mutableListOf<Animator>()
     private lateinit var timerText: TextView
     private lateinit var downTxt: TextView
     private lateinit var upTxt: TextView
@@ -79,6 +91,7 @@ class MainActivity : AppCompatActivity() {
                 val upMbps = dTx * 8.0 / 1_000_000.0
                 if (::timerText.isInitialized) {
                     timerText.text = "⏱  ${formatDuration(connectedSeconds)}"
+                    popView(timerText, 1.07f, 220L)
                 }
                 if (::downTxt.isInitialized) {
                     downTxt.text = String.format("⬇  %.2f Mbps\nទាញយក • %s", downMbps, formatBytes(totalRx))
@@ -117,6 +130,37 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    override fun onDestroy() {
+        super.onDestroy()
+        handler.removeCallbacks(timerRunnable)
+        clearTabAnimators()
+        persistentAnimators.forEach { it.cancel() }
+        persistentAnimators.clear()
+    }
+
+    private fun clearTabAnimators() {
+        activeAnimators.forEach { it.cancel() }
+        activeAnimators.clear()
+    }
+
+    private fun track(anim: Animator, persistent: Boolean = false): Animator {
+        if (persistent) persistentAnimators.add(anim) else activeAnimators.add(anim)
+        anim.start()
+        return anim
+    }
+
+    private fun popView(view: View, scale: Float = 1.12f, durationMs: Long = 260L) {
+        view.animate().cancel()
+        view.scaleX = scale
+        view.scaleY = scale
+        view.animate()
+            .scaleX(1f)
+            .scaleY(1f)
+            .setDuration(durationMs)
+            .setInterpolator(OvershootInterpolator(2.0f))
+            .start()
+    }
+
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
     private fun dpf(value: Float): Float = value * resources.displayMetrics.density
 
@@ -149,6 +193,18 @@ class MainActivity : AppCompatActivity() {
             )
         }
         root.addView(bgView)
+        track(ObjectAnimator.ofFloat(bgView, "scaleX", 1.0f, 1.06f).apply {
+            duration = 14000L
+            repeatCount = ValueAnimator.INFINITE
+            repeatMode = ValueAnimator.REVERSE
+            interpolator = AccelerateDecelerateInterpolator()
+        }, persistent = true)
+        track(ObjectAnimator.ofFloat(bgView, "scaleY", 1.0f, 1.06f).apply {
+            duration = 14000L
+            repeatCount = ValueAnimator.INFINITE
+            repeatMode = ValueAnimator.REVERSE
+            interpolator = AccelerateDecelerateInterpolator()
+        }, persistent = true)
 
         val overlay = View(this).apply {
             background = GradientDrawable(
@@ -189,7 +245,10 @@ class MainActivity : AppCompatActivity() {
             gravity = Gravity.CENTER
             background = glassCard(20f, Color.parseColor("#33FFFFFF"), "#CC0F1C38")
             layoutParams = LinearLayout.LayoutParams(dp(40), dp(40))
-            setOnClickListener { showAddDialog() }
+            setOnClickListener {
+                popView(it, 0.85f, 240L)
+                showAddDialog()
+            }
         }
         val brandCol = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -211,6 +270,12 @@ class MainActivity : AppCompatActivity() {
         }
         brandCol.addView(title)
         brandCol.addView(subtitle)
+        track(ObjectAnimator.ofFloat(title, "translationY", -dpf(3f), dpf(3f)).apply {
+            duration = 2600L
+            repeatCount = ValueAnimator.INFINITE
+            repeatMode = ValueAnimator.REVERSE
+            interpolator = AccelerateDecelerateInterpolator()
+        }, persistent = true)
 
         val bellBtn = TextView(this).apply {
             text = "📊"
@@ -220,6 +285,7 @@ class MainActivity : AppCompatActivity() {
             background = glassCard(20f, Color.parseColor("#33FFFFFF"), "#CC0F1C38")
             layoutParams = LinearLayout.LayoutParams(dp(40), dp(40))
             setOnClickListener {
+                popView(it, 0.85f, 240L)
                 currentTab = 2
                 renderTab()
             }
@@ -255,6 +321,7 @@ class MainActivity : AppCompatActivity() {
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                 setOnClickListener {
                     currentTab = idx
+                    popView(it, 1.14f, 280L)
                     renderTab()
                 }
             }
@@ -272,14 +339,17 @@ class MainActivity : AppCompatActivity() {
             if (idx == currentTab) {
                 tv.background = pillGradient("#00E5FF", "#00E676", 20f)
                 tv.setTextColor(Color.BLACK)
+                tv.animate().scaleX(1.04f).scaleY(1.04f).setDuration(220L).setInterpolator(OvershootInterpolator()).start()
             } else {
                 tv.background = null
                 tv.setTextColor(Color.parseColor("#CCFFFFFF"))
+                tv.animate().scaleX(1.0f).scaleY(1.0f).setDuration(180L).start()
             }
         }
     }
 
     private fun renderTab() {
+        clearTabAnimators()
         updateBottomNavHighlight()
         contentContainer.removeAllViews()
         when (currentTab) {
@@ -303,19 +373,103 @@ class MainActivity : AppCompatActivity() {
         col.addView(spacerTop)
 
         val connected = OsjaVpnService.isRunning
+        val accentColorHex = if (connected) "#00E676" else "#00E5FF"
         val statusBadge = TextView(this).apply {
-            text = if (connected) "● PROTECTED • XRAY TUN" else "● READY TO CONNECT"
+            text = if (connected) (if (blockAds) "● PROTECTED • ADBLOCK ON" else "● PROTECTED • XRAY TUN") else "● READY TO CONNECT"
             textSize = 11f
             setTypeface(null, Typeface.BOLD)
-            setTextColor(Color.parseColor(if (connected) "#00E676" else "#00E5FF"))
+            setTextColor(Color.parseColor(accentColorHex))
             background = glassCard(20f, Color.parseColor(if (connected) "#6600E676" else "#5500E5FF"), "#CC0A152B")
             setPadding(dp(16), dp(6), dp(16), dp(6))
+            translationY = -dpf(14f)
+            alpha = 0f
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(16) }
+            ).apply { bottomMargin = dp(18) }
         }
         col.addView(statusBadge)
+        statusBadge.animate().translationY(0f).alpha(1f).setDuration(420L).setInterpolator(OvershootInterpolator()).start()
+        track(ObjectAnimator.ofFloat(statusBadge, "alpha", 1f, 0.72f).apply {
+            duration = 1400L
+            startDelay = 450L
+            repeatCount = ValueAnimator.INFINITE
+            repeatMode = ValueAnimator.REVERSE
+        })
+
+        val frameSize = dp(212)
+        val powerFrame = FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(frameSize, frameSize).apply {
+                bottomMargin = dp(12)
+            }
+            scaleX = 0.82f
+            scaleY = 0.82f
+            alpha = 0f
+        }
+        powerFrame.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(520L).setInterpolator(OvershootInterpolator(1.6f)).start()
+
+        val rippleRing = View(this).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.TRANSPARENT)
+                setStroke(dp(3), Color.parseColor(accentColorHex))
+            }
+            val s = dp(156)
+            layoutParams = FrameLayout.LayoutParams(s, s, Gravity.CENTER)
+        }
+        powerFrame.addView(rippleRing)
+        val rippleSet = AnimatorSet().apply {
+            playTogether(
+                ObjectAnimator.ofFloat(rippleRing, "scaleX", 1.0f, 1.46f).apply {
+                    duration = 2100L; repeatCount = ValueAnimator.INFINITE; interpolator = DecelerateInterpolator()
+                },
+                ObjectAnimator.ofFloat(rippleRing, "scaleY", 1.0f, 1.46f).apply {
+                    duration = 2100L; repeatCount = ValueAnimator.INFINITE; interpolator = DecelerateInterpolator()
+                },
+                ObjectAnimator.ofFloat(rippleRing, "alpha", 0.72f, 0.0f).apply {
+                    duration = 2100L; repeatCount = ValueAnimator.INFINITE; interpolator = DecelerateInterpolator()
+                }
+            )
+        }
+        track(rippleSet)
+
+        val orbitRing = View(this).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                gradientType = GradientDrawable.SWEEP_GRADIENT
+                colors = intArrayOf(
+                    Color.TRANSPARENT,
+                    Color.parseColor(accentColorHex),
+                    Color.parseColor("#2979FF"),
+                    Color.TRANSPARENT
+                )
+            }
+            val s = dp(170)
+            layoutParams = FrameLayout.LayoutParams(s, s, Gravity.CENTER)
+            alpha = 0.75f
+        }
+        powerFrame.addView(orbitRing)
+        track(ObjectAnimator.ofFloat(orbitRing, "rotation", 0f, 360f).apply {
+            duration = if (connected) 3600L else 6500L
+            repeatCount = ValueAnimator.INFINITE
+            interpolator = LinearInterpolator()
+        })
+
+        val dashRing = View(this).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.TRANSPARENT)
+                setStroke(dp(2), Color.parseColor(if (connected) "#9900E676" else "#8800E5FF"), dpf(8f), dpf(10f))
+            }
+            val s = dp(186)
+            layoutParams = FrameLayout.LayoutParams(s, s, Gravity.CENTER)
+        }
+        powerFrame.addView(dashRing)
+        track(ObjectAnimator.ofFloat(dashRing, "rotation", 360f, 0f).apply {
+            duration = 12000L
+            repeatCount = ValueAnimator.INFINITE
+            interpolator = LinearInterpolator()
+        })
 
         val powerBtn = Button(this).apply {
             text = if (connected) "⏻\nបានភ្ជាប់" else "⏻\nភ្ជាប់ VPN"
@@ -324,16 +478,26 @@ class MainActivity : AppCompatActivity() {
             setTypeface(null, Typeface.BOLD)
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setColor(Color.parseColor(if (connected) "#DC0A3E2A" else "#DC091D44"))
-                setStroke(dp(5), Color.parseColor(if (connected) "#00E676" else "#00E5FF"))
+                setColor(Color.parseColor(if (connected) "#EC0A3E2A" else "#EC091D44"))
+                setStroke(dp(5), Color.parseColor(accentColorHex))
             }
-            val size = dp(156)
-            layoutParams = LinearLayout.LayoutParams(size, size).apply {
-                bottomMargin = dp(14)
+            val size = dp(150)
+            layoutParams = FrameLayout.LayoutParams(size, size, Gravity.CENTER)
+            setOnClickListener {
+                popView(it, 0.88f, 260L)
+                toggleVpn()
             }
-            setOnClickListener { toggleVpn() }
         }
-        col.addView(powerBtn)
+        powerFrame.addView(powerBtn)
+        track(ObjectAnimator.ofFloat(powerBtn, "scaleX", 0.97f, 1.03f).apply {
+            duration = 1800L; repeatCount = ValueAnimator.INFINITE; repeatMode = ValueAnimator.REVERSE
+            interpolator = AccelerateDecelerateInterpolator()
+        })
+        track(ObjectAnimator.ofFloat(powerBtn, "scaleY", 0.97f, 1.03f).apply {
+            duration = 1800L; repeatCount = ValueAnimator.INFINITE; repeatMode = ValueAnimator.REVERSE
+            interpolator = AccelerateDecelerateInterpolator()
+        })
+        col.addView(powerFrame)
 
         val spacerMid = View(this).apply {
             layoutParams = LinearLayout.LayoutParams(1, 0, 1f)
@@ -346,11 +510,14 @@ class MainActivity : AppCompatActivity() {
             gravity = Gravity.CENTER_VERTICAL
             background = glassCard(22f, Color.parseColor(if (connected) "#7700E676" else "#38FFFFFF"))
             setPadding(dp(16), dp(14), dp(14), dp(14))
+            translationY = dpf(28f)
+            alpha = 0f
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = dp(12) }
             setOnClickListener {
+                popView(it, 0.96f, 200L)
                 currentTab = 1
                 renderTab()
             }
@@ -383,16 +550,22 @@ class MainActivity : AppCompatActivity() {
             })
             background = glassCard(16f, Color.parseColor("#2AFFFFFF"), "#99000000")
             setPadding(dp(12), dp(6), dp(12), dp(6))
-            setOnClickListener { pingSelectedServer() }
+            setOnClickListener {
+                popView(it, 0.85f, 240L)
+                pingSelectedServer()
+            }
         }
         serverRow.addView(serverInfo)
         serverRow.addView(pingPill)
         col.addView(serverRow)
+        serverRow.animate().translationY(0f).alpha(1f).setStartDelay(100L).setDuration(420L).setInterpolator(DecelerateInterpolator()).start()
 
         val speedCard = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             background = glassCard(22f)
             setPadding(dp(10), dp(14), dp(10), dp(14))
+            translationY = dpf(38f)
+            alpha = 0f
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
@@ -422,6 +595,16 @@ class MainActivity : AppCompatActivity() {
         speedCard.addView(divider)
         speedCard.addView(upTxt)
         col.addView(speedCard)
+        speedCard.animate().translationY(0f).alpha(1f).setStartDelay(170L).setDuration(420L).setInterpolator(DecelerateInterpolator()).start()
+
+        track(ObjectAnimator.ofFloat(downTxt, "translationY", -dpf(2f), dpf(3.5f)).apply {
+            duration = 1200L; repeatCount = ValueAnimator.INFINITE; repeatMode = ValueAnimator.REVERSE
+            interpolator = AccelerateDecelerateInterpolator()
+        })
+        track(ObjectAnimator.ofFloat(upTxt, "translationY", dpf(2f), -dpf(3.5f)).apply {
+            duration = 1200L; repeatCount = ValueAnimator.INFINITE; repeatMode = ValueAnimator.REVERSE
+            interpolator = AccelerateDecelerateInterpolator()
+        })
 
         timerText = TextView(this).apply {
             text = "⏱  ${formatDuration(connectedSeconds)}"
@@ -431,8 +614,11 @@ class MainActivity : AppCompatActivity() {
             background = glassCard(24f, Color.parseColor(if (connected) "#7700E676" else "#38FFFFFF"))
             setPadding(dp(26), dp(10), dp(26), dp(10))
             gravity = Gravity.CENTER
+            translationY = dpf(44f)
+            alpha = 0f
         }
         col.addView(timerText)
+        timerText.animate().translationY(0f).alpha(1f).setStartDelay(240L).setDuration(420L).setInterpolator(OvershootInterpolator()).start()
 
         val scroll = ScrollView(this).apply {
             isFillViewport = true
@@ -451,6 +637,8 @@ class MainActivity : AppCompatActivity() {
 
         val btnRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
+            translationY = -dpf(14f)
+            alpha = 0f
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
@@ -463,7 +651,10 @@ class MainActivity : AppCompatActivity() {
             setTextColor(Color.BLACK)
             background = pillGradient("#00E5FF", "#00E676", 16f)
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.2f).apply { rightMargin = dp(6) }
-            setOnClickListener { syncFromGitHubRaw() }
+            setOnClickListener {
+                popView(it, 0.90f, 220L)
+                syncFromGitHubRaw()
+            }
         }
         val pasteBtn = Button(this).apply {
             text = "Clipboard"
@@ -471,7 +662,10 @@ class MainActivity : AppCompatActivity() {
             setTextColor(Color.WHITE)
             background = glassCard(16f, Color.parseColor("#33FFFFFF"), "#CC152442")
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(6) }
-            setOnClickListener { importFromClipboard() }
+            setOnClickListener {
+                popView(it, 0.90f, 220L)
+                importFromClipboard()
+            }
         }
         val pingBtn = Button(this).apply {
             text = "Ping"
@@ -479,14 +673,18 @@ class MainActivity : AppCompatActivity() {
             setTextColor(Color.parseColor("#00E5FF"))
             background = glassCard(16f, Color.parseColor("#5500E5FF"), "#CC152442")
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.8f)
-            setOnClickListener { pingAllServers() }
+            setOnClickListener {
+                popView(it, 0.90f, 220L)
+                pingAllServers()
+            }
         }
         btnRow.addView(syncBtn)
         btnRow.addView(pasteBtn)
         btnRow.addView(pingBtn)
         col.addView(btnRow)
+        btnRow.animate().translationY(0f).alpha(1f).setDuration(350L).setInterpolator(DecelerateInterpolator()).start()
 
-        configs.forEach { cfg ->
+        configs.forEachIndexed { idx, cfg ->
             val isSelected = cfg.id == (selectedId ?: configs.firstOrNull()?.id)
             val pingLabel = cfg.pingMs?.let { if (it > 0) " • ${it} ms" else " • Timeout" } ?: ""
             val card = TextView(this).apply {
@@ -495,11 +693,14 @@ class MainActivity : AppCompatActivity() {
                 setTextColor(Color.WHITE)
                 background = glassCard(18f, Color.parseColor(if (isSelected) "#00E5FF" else "#33FFFFFF"), if (isSelected) "#CC112A4A" else "#CC0B162C")
                 setPadding(dp(16), dp(14), dp(16), dp(14))
+                translationX = dpf(55f)
+                alpha = 0f
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT
                 ).apply { bottomMargin = dp(10) }
                 setOnClickListener {
+                    popView(it, 0.94f, 180L)
                     selectedId = cfg.id
                     saveConfigs()
                     pingSelectedServer()
@@ -515,6 +716,22 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             col.addView(card)
+            card.animate()
+                .translationX(0f)
+                .alpha(1f)
+                .setStartDelay((idx.coerceAtMost(8) * 60L))
+                .setDuration(420L)
+                .setInterpolator(OvershootInterpolator(1.1f))
+                .start()
+
+            if (isSelected) {
+                track(ObjectAnimator.ofFloat(card, "alpha", 1f, 0.80f).apply {
+                    duration = 1600L
+                    startDelay = 500L
+                    repeatCount = ValueAnimator.INFINITE
+                    repeatMode = ValueAnimator.REVERSE
+                })
+            }
         }
 
         scroll.addView(col)
@@ -533,12 +750,16 @@ class MainActivity : AppCompatActivity() {
             setTextColor(Color.WHITE)
             background = glassCard(20f)
             setPadding(dp(18), dp(18), dp(18), dp(18))
+            scaleX = 0.88f
+            scaleY = 0.88f
+            alpha = 0f
             layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = dp(16) }
         }
         contentContainer.addView(info)
+        info.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(420L).setInterpolator(OvershootInterpolator(1.2f)).start()
     }
 
     private fun renderSettingsTab() {
@@ -551,24 +772,69 @@ class MainActivity : AppCompatActivity() {
             setTextColor(Color.BLACK)
             setTypeface(null, Typeface.BOLD)
             background = pillGradient("#00E5FF", "#00E676", 18f)
+            translationY = dpf(24f)
+            alpha = 0f
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = dp(4); bottomMargin = dp(16) }
             setOnClickListener {
+                popView(it, 0.92f, 220L)
                 syncFromGitHubRaw()
             }
         }
+        val adCard = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = glassCard(20f, Color.parseColor(if (blockAds) "#6600E676" else "#33FFFFFF"))
+            setPadding(dp(18), dp(14), dp(18), dp(14))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(14) }
+        }
+        val adLabel = TextView(this).apply {
+            text = "🛡️ បិទពាណិជ្ជកម្ម (Block Ads)\nAdGuard DNS + Xray Blackhole"
+            textSize = 13.5f
+            setTextColor(Color.WHITE)
+            setTypeface(null, Typeface.BOLD)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val adSwitch = Switch(this).apply {
+            isChecked = blockAds
+            setOnCheckedChangeListener { _, checked ->
+                blockAds = checked
+                getSharedPreferences("osjavpn", MODE_PRIVATE).edit()
+                    .putBoolean("block_ads", checked)
+                    .apply()
+                popView(adCard, 1.03f, 220L)
+                Toast.makeText(
+                    this@MainActivity,
+                    if (checked) "Block Ads: ON (ភ្ជាប់ឡើងវិញដើម្បីអនុវត្ត)" else "Block Ads: OFF",
+                    Toast.LENGTH_SHORT
+                ).show()
+                renderTab()
+            }
+        }
+        adCard.addView(adLabel)
+        adCard.addView(adSwitch)
+        col.addView(adCard)
+        adCard.animate().translationY(0f).alpha(1f).setDuration(360L).start()
+
         val info = TextView(this).apply {
-            text = "OsjaVPN v1.0.0\n\n• Core: Xray-core (libXray TUN)\n• DNS: 1.1.1.1 / 8.8.8.8\n• MTU: 1400\n• Protocols: VLESS, VMess, Trojan, SS"
+            text = "OsjaVPN v1.0.0\n\n• Core: Xray-core (libXray TUN)\n• Block Ads: ${if (blockAds) "ON (AdGuard DNS)" else "OFF"}\n• DNS: ${if (blockAds) "94.140.14.14 / 94.140.15.15" else "1.1.1.1 / 8.8.8.8"}\n• MTU: 1400\n• Protocols: VLESS, VMess, Trojan, SS"
             textSize = 14f
             setTextColor(Color.WHITE)
             background = glassCard(20f)
             setPadding(dp(18), dp(18), dp(18), dp(18))
+            translationY = dpf(36f)
+            alpha = 0f
         }
         col.addView(saveUrlBtn)
         col.addView(info)
         contentContainer.addView(col)
+        saveUrlBtn.animate().translationY(0f).alpha(1f).setDuration(380L).setInterpolator(DecelerateInterpolator()).start()
+        info.animate().translationY(0f).alpha(1f).setStartDelay(90L).setDuration(420L).setInterpolator(OvershootInterpolator()).start()
     }
 
     private fun toggleVpn() {
@@ -600,6 +866,7 @@ class MainActivity : AppCompatActivity() {
         val intent = Intent(this, OsjaVpnService::class.java).apply {
             putExtra("SERVER_NAME", cfg.name)
             putExtra("RAW_URI", cfg.rawUri)
+            putExtra("BLOCK_ADS", blockAds)
         }
         startService(intent)
         OsjaVpnService.connectedAtMs = android.os.SystemClock.elapsedRealtime()
@@ -816,6 +1083,7 @@ class MainActivity : AppCompatActivity() {
     private fun loadSavedConfigs() {
         val prefs = getSharedPreferences("osjavpn", MODE_PRIVATE)
         selectedId = prefs.getString("selected", null)
+        blockAds = prefs.getBoolean("block_ads", true)
         githubRawUrl = prefs.getString("github_raw_url", githubRawUrl) ?: githubRawUrl
         val raw = prefs.getString("configs", null) ?: return
         try {
