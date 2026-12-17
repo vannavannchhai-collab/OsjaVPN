@@ -4,8 +4,18 @@ enum OsjaTab: Int {
     case home, servers, stats, settings
 }
 
+struct OsjaBounceButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.92 : 1.0)
+            .brightness(configuration.isPressed ? 0.06 : 0.0)
+            .animation(.spring(response: 0.28, dampingFraction: 0.55), value: configuration.isPressed)
+    }
+}
+
 struct ContentView: View {
     @EnvironmentObject var vpn: VPNManager
+    @Namespace private var tabNamespace
     @State private var selectedTab: OsjaTab = .home
     @State private var showImportSheet = false
     @State private var importText = ""
@@ -13,7 +23,24 @@ struct ContentView: View {
     @State private var isImportingSub = false
     @State private var dnsServer = "1.1.1.1"
     @State private var autoReconnect = true
+
+    // Distinct animation states
     @State private var pulse = false
+    @State private var ripple = false
+    @State private var spinOuter = false
+    @State private var spinInner = false
+    @State private var floatBrand = false
+    @State private var arrowBounce = false
+    @State private var shimmerMove = false
+    @State private var bgBreath = false
+    @State private var globeTilt = false
+    @State private var homeEntered = false
+    @State private var serversEntered = false
+    @State private var statsEntered = false
+    @State private var settingsEntered = false
+    @State private var timerPop = false
+    @State private var statusDotPulse = false
+    @State private var pingSpin = false
 
     private let accentCyan = Color(red: 0.0, green: 0.90, blue: 1.0)
     private let accentMint = Color(red: 0.0, green: 0.90, blue: 0.55)
@@ -23,12 +50,15 @@ struct ContentView: View {
         GeometryReader { geo in
             let isCompact = geo.size.height < 720
             ZStack {
+                // Slow Ken Burns background drift
                 Image("HomeBackground")
                     .resizable()
                     .scaledToFill()
+                    .scaleEffect(bgBreath ? 1.06 : 1.0)
                     .frame(width: geo.size.width, height: geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom)
                     .clipped()
                     .ignoresSafeArea()
+                    .animation(.easeInOut(duration: 14).repeatForever(autoreverses: true), value: bgBreath)
 
                 LinearGradient(
                     colors: [
@@ -47,12 +77,28 @@ struct ContentView: View {
                         switch selectedTab {
                         case .home:
                             homeTabView(isCompact: isCompact)
+                                .transition(.asymmetric(
+                                    insertion: .move(edge: .leading).combined(with: .opacity),
+                                    removal: .scale(scale: 0.95).combined(with: .opacity)
+                                ))
                         case .servers:
                             serversTabView
+                                .transition(.asymmetric(
+                                    insertion: .move(edge: .trailing).combined(with: .opacity),
+                                    removal: .move(edge: .leading).combined(with: .opacity)
+                                ))
                         case .stats:
                             statsTabView
+                                .transition(.asymmetric(
+                                    insertion: .scale(scale: 0.92).combined(with: .opacity),
+                                    removal: .opacity
+                                ))
                         case .settings:
                             settingsTabView
+                                .transition(.asymmetric(
+                                    insertion: .move(edge: .bottom).combined(with: .opacity),
+                                    removal: .opacity
+                                ))
                         }
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -63,12 +109,54 @@ struct ContentView: View {
             .frame(width: geo.size.width, height: geo.size.height)
         }
         .onAppear {
-            withAnimation(.easeInOut(duration: 1.8).repeatForever(autoreverses: true)) {
-                pulse = true
+            startAmbientAnimations()
+        }
+        .onChange(of: vpn.connectedSeconds) { _ in
+            guard vpn.isConnected else { return }
+            timerPop = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+                timerPop = false
             }
+        }
+        .onChange(of: vpn.isPingingSelected) { pinging in
+            pingSpin = pinging
         }
         .sheet(isPresented: $showImportSheet) {
             importSheet
+        }
+    }
+
+    private func startAmbientAnimations() {
+        bgBreath = true
+        withAnimation(.easeInOut(duration: 1.8).repeatForever(autoreverses: true)) {
+            pulse = true
+        }
+        withAnimation(.easeOut(duration: 2.2).repeatForever(autoreverses: false)) {
+            ripple = true
+        }
+        withAnimation(.linear(duration: 9.0).repeatForever(autoreverses: false)) {
+            spinOuter = true
+        }
+        withAnimation(.linear(duration: 14.0).repeatForever(autoreverses: false)) {
+            spinInner = true
+        }
+        withAnimation(.easeInOut(duration: 2.6).repeatForever(autoreverses: true)) {
+            floatBrand = true
+        }
+        withAnimation(.easeInOut(duration: 1.1).repeatForever(autoreverses: true)) {
+            arrowBounce = true
+        }
+        withAnimation(.linear(duration: 2.8).repeatForever(autoreverses: false)) {
+            shimmerMove = true
+        }
+        withAnimation(.easeInOut(duration: 3.2).repeatForever(autoreverses: true)) {
+            globeTilt = true
+        }
+        withAnimation(.easeOut(duration: 1.5).repeatForever(autoreverses: false)) {
+            statusDotPulse = true
+        }
+        withAnimation(.spring(response: 0.65, dampingFraction: 0.78)) {
+            homeEntered = true
         }
     }
 
@@ -86,6 +174,7 @@ struct ContentView: View {
                         .clipShape(Circle())
                         .overlay(Circle().stroke(Color.white.opacity(0.18), lineWidth: 1))
                 }
+                .buttonStyle(OsjaBounceButtonStyle())
 
                 Spacer()
 
@@ -93,11 +182,13 @@ struct ContentView: View {
                     HStack(spacing: 8) {
                         ZStack {
                             Circle()
-                                .fill(LinearGradient(colors: [accentCyan.opacity(0.3), .blue.opacity(0.3)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                                .fill(LinearGradient(colors: [accentCyan.opacity(pulse ? 0.42 : 0.22), .blue.opacity(0.32)], startPoint: .topLeading, endPoint: .bottomTrailing))
                                 .frame(width: 34, height: 34)
+                                .scaleEffect(pulse ? 1.08 : 0.96)
                             Image(systemName: "shield.lefthalf.filled")
                                 .font(.system(size: 18, weight: .bold))
                                 .foregroundStyle(LinearGradient(colors: [accentCyan, .white], startPoint: .top, endPoint: .bottom))
+                                .shadow(color: accentCyan.opacity(pulse ? 0.8 : 0.3), radius: 8)
                         }
                         HStack(spacing: 0) {
                             Text("Osja")
@@ -108,6 +199,7 @@ struct ContentView: View {
                         .font(.system(size: 25, weight: .heavy, design: .rounded))
                         .italic()
                     }
+                    .offset(y: floatBrand ? -2.5 : 2.5)
 
                     Text("បង្កើតដោយ|@idgafidgaf3")
                         .font(.system(size: 12, weight: .semibold))
@@ -117,7 +209,9 @@ struct ContentView: View {
                 Spacer()
 
                 Button {
-                    selectedTab = .stats
+                    withAnimation(.spring(response: 0.4, dampingFraction: 0.78)) {
+                        selectedTab = .stats
+                    }
                 } label: {
                     ZStack(alignment: .topTrailing) {
                         Image(systemName: "waveform.path.ecg")
@@ -127,12 +221,18 @@ struct ContentView: View {
                             .background(cardGlass)
                             .clipShape(Circle())
                             .overlay(Circle().stroke(Color.white.opacity(0.18), lineWidth: 1))
-                        Circle()
-                            .fill(vpn.isConnected ? accentMint : Color.orange)
-                            .frame(width: 9, height: 9)
-                            .offset(x: -2, y: 2)
+                        ZStack {
+                            Circle()
+                                .stroke((vpn.isConnected ? accentMint : Color.orange).opacity(statusDotPulse ? 0.0 : 0.9), lineWidth: 1.5)
+                                .frame(width: statusDotPulse ? 18 : 9, height: statusDotPulse ? 18 : 9)
+                            Circle()
+                                .fill(vpn.isConnected ? accentMint : Color.orange)
+                                .frame(width: 9, height: 9)
+                        }
+                        .offset(x: 2, y: -2)
                     }
                 }
+                .buttonStyle(OsjaBounceButtonStyle())
             }
         }
         .padding(.top, 8)
@@ -146,42 +246,78 @@ struct ContentView: View {
         return VStack(spacing: isCompact ? 10 : 14) {
             Spacer()
 
+            // Status capsule with animated shimmer sweep & blinking dot
             HStack(spacing: 6) {
                 Circle()
                     .fill(ringColor)
                     .frame(width: 8, height: 8)
-                Text(vpn.isConnected ? "PROTECTED • XRAY TUN" : (vpn.isConnecting ? "CONNECTING..." : "READY TO CONNECT"))
+                    .scaleEffect(pulse ? 1.25 : 0.8)
+                    .opacity(pulse ? 1.0 : 0.55)
+                Text(vpn.isConnected ? (vpn.blockAds ? "PROTECTED • ADBLOCK ON" : "PROTECTED • XRAY TUN") : (vpn.isConnecting ? "CONNECTING..." : "READY TO CONNECT"))
                     .font(.system(size: 11, weight: .bold, design: .rounded))
                     .tracking(0.8)
                     .foregroundColor(.white.opacity(0.92))
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 6)
-            .background(cardGlass)
+            .background(
+                ZStack {
+                    cardGlass
+                    LinearGradient(
+                        colors: [.clear, .white.opacity(0.18), .clear],
+                        startPoint: .leading,
+                        endPoint: .trailing
+                    )
+                    .frame(width: 70)
+                    .offset(x: shimmerMove ? 140 : -140)
+                }
+            )
             .clipShape(Capsule())
-            .overlay(Capsule().stroke(ringColor.opacity(0.45), lineWidth: 1))
+            .overlay(Capsule().stroke(ringColor.opacity(0.5), lineWidth: 1))
+            .offset(y: homeEntered ? 0 : -16)
+            .opacity(homeEntered ? 1 : 0)
 
+            // Multi-layer animated Power Button (Ripple + Orbit Ring + Counter Ring + Core Pulse)
             Button {
                 vpn.toggleConnection()
             } label: {
                 ZStack {
+                    // Layer 1: Expanding Radar Ripple Ring
                     Circle()
-                        .stroke(ringColor.opacity(pulse ? 0.42 : 0.16), lineWidth: 10)
+                        .stroke(ringColor.opacity(ripple ? 0.0 : (vpn.isConnected ? 0.65 : 0.4)), lineWidth: 3)
+                        .frame(width: outerSize + (ripple ? 64 : 8), height: outerSize + (ripple ? 64 : 8))
+
+                    // Layer 2: Breathing Outer Glow Halo
+                    Circle()
+                        .stroke(ringColor.opacity(pulse ? 0.44 : 0.14), lineWidth: 10)
                         .frame(width: outerSize + (pulse ? 14 : 4), height: outerSize + (pulse ? 14 : 4))
 
+                    // Layer 3: Rotating Gradient Orbit Ring
                     Circle()
+                        .trim(from: 0.0, to: 0.72)
                         .stroke(
-                            LinearGradient(colors: [ringColor, .blue.opacity(0.7)], startPoint: .topLeading, endPoint: .bottomTrailing),
-                            lineWidth: 4.5
+                            AngularGradient(colors: [ringColor, .blue.opacity(0.75), ringColor.opacity(0.1)], center: .center),
+                            style: StrokeStyle(lineWidth: 4.5, lineCap: .round)
                         )
                         .frame(width: outerSize, height: outerSize)
-                        .shadow(color: ringColor.opacity(0.65), radius: 22)
+                        .rotationEffect(.degrees(spinOuter ? 360 : 0))
+                        .shadow(color: ringColor.opacity(0.7), radius: 20)
 
+                    // Layer 4: Counter-rotating dashed energy ring
+                    Circle()
+                        .stroke(
+                            ringColor.opacity(0.55),
+                            style: StrokeStyle(lineWidth: 1.5, dash: [6, 8])
+                        )
+                        .frame(width: innerSize + 16, height: innerSize + 16)
+                        .rotationEffect(.degrees(spinInner ? -360 : 0))
+
+                    // Layer 5: Core Glass Button
                     Circle()
                         .fill(
                             RadialGradient(
                                 colors: [
-                                    (vpn.isConnected ? accentMint : Color.blue).opacity(0.45),
+                                    (vpn.isConnected ? accentMint : Color.blue).opacity(pulse ? 0.55 : 0.38),
                                     Color(red: 0.04, green: 0.10, blue: 0.24).opacity(0.95)
                                 ],
                                 center: .center,
@@ -190,18 +326,24 @@ struct ContentView: View {
                             )
                         )
                         .frame(width: innerSize, height: innerSize)
-                        .overlay(Circle().stroke(Color.white.opacity(0.22), lineWidth: 1))
+                        .overlay(Circle().stroke(Color.white.opacity(0.24), lineWidth: 1))
+                        .scaleEffect(pulse ? 1.03 : 0.98)
 
                     VStack(spacing: 6) {
                         Image(systemName: "power")
                             .font(.system(size: isCompact ? 38 : 44, weight: .bold))
                             .foregroundColor(.white)
+                            .shadow(color: ringColor.opacity(pulse ? 0.9 : 0.4), radius: 10)
+                            .scaleEffect(vpn.isConnecting ? (pulse ? 1.12 : 0.88) : 1.0)
                         Text(vpn.statusText)
                             .font(.system(size: 14, weight: .bold))
                             .foregroundColor(.white)
                     }
                 }
             }
+            .buttonStyle(OsjaBounceButtonStyle())
+            .scaleEffect(homeEntered ? 1 : 0.82)
+            .opacity(homeEntered ? 1 : 0)
 
             if let err = vpn.lastError {
                 Text(err)
@@ -213,12 +355,16 @@ struct ContentView: View {
                     .background(Color.black.opacity(0.68))
                     .cornerRadius(12)
                     .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.yellow.opacity(0.35), lineWidth: 1))
+                    .transition(.scale.combined(with: .opacity))
             }
 
             Spacer()
 
+            // Server selector card with globe tilt & Ping pop
             Button {
-                selectedTab = .servers
+                withAnimation(.spring(response: 0.4, dampingFraction: 0.78)) {
+                    selectedTab = .servers
+                }
             } label: {
                 HStack(spacing: 12) {
                     ZStack {
@@ -228,6 +374,7 @@ struct ContentView: View {
                         Image(systemName: "globe.asia.australia.fill")
                             .font(.system(size: 19))
                             .foregroundColor(accentCyan)
+                            .rotationEffect(.degrees(globeTilt ? 12 : -12))
                     }
                     VStack(alignment: .leading, spacing: 3) {
                         Text(vpn.selectedConfig?.name ?? "ជ្រើសរើសម៉ាស៊ីនមេ")
@@ -244,14 +391,19 @@ struct ContentView: View {
                         vpn.pingSelected()
                     } label: {
                         HStack(spacing: 5) {
-                            if let ping = vpn.selectedConfig?.pingMs {
+                            if vpn.isPingingSelected {
+                                Image(systemName: "arrow.triangle.2.circlepath")
+                                    .rotationEffect(.degrees(spinOuter ? 360 : 0))
+                                    .foregroundColor(accentCyan)
+                            } else if let ping = vpn.selectedConfig?.pingMs {
                                 Circle()
                                     .fill(ping > 0 ? (ping < 180 ? accentMint : .yellow) : .red)
                                     .frame(width: 7, height: 7)
+                                    .scaleEffect(pulse ? 1.2 : 0.85)
                                 Text(ping > 0 ? "\(ping) ms" : "Timeout")
                                     .foregroundColor(ping > 0 ? (ping < 180 ? accentMint : .yellow) : .red)
                             } else {
-                                Text(vpn.isPingingSelected ? "..." : "Ping")
+                                Text("Ping")
                                     .foregroundColor(accentCyan)
                             }
                         }
@@ -262,17 +414,23 @@ struct ContentView: View {
                         .clipShape(Capsule())
                         .overlay(Capsule().stroke(Color.white.opacity(0.14), lineWidth: 1))
                     }
+                    .buttonStyle(OsjaBounceButtonStyle())
                     Image(systemName: "chevron.right")
                         .foregroundColor(.white.opacity(0.65))
                         .font(.subheadline.bold())
+                        .offset(x: arrowBounce ? 2 : -1)
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 12)
                 .background(cardGlass)
                 .cornerRadius(22)
-                .overlay(RoundedRectangle(cornerRadius: 22).stroke(vpn.isConnected ? accentMint.opacity(0.45) : Color.white.opacity(0.20), lineWidth: 1))
+                .overlay(RoundedRectangle(cornerRadius: 22).stroke(vpn.isConnected ? accentMint.opacity(pulse ? 0.72 : 0.35) : Color.white.opacity(0.20), lineWidth: 1.2))
             }
+            .buttonStyle(OsjaBounceButtonStyle())
+            .offset(y: homeEntered ? 0 : 28)
+            .opacity(homeEntered ? 1 : 0)
 
+            // Speed card with opposite-direction arrow bounce animations
             HStack(spacing: 0) {
                 HStack(spacing: 10) {
                     ZStack {
@@ -282,6 +440,7 @@ struct ContentView: View {
                         Image(systemName: "arrow.down")
                             .font(.system(size: 14, weight: .bold))
                             .foregroundColor(accentCyan)
+                            .offset(y: arrowBounce ? 3.5 : -2.5)
                     }
                     VStack(alignment: .leading, spacing: 2) {
                         Text(String(format: "%.2f Mbps", vpn.downloadMbps))
@@ -307,6 +466,7 @@ struct ContentView: View {
                         Image(systemName: "arrow.up")
                             .font(.system(size: 14, weight: .bold))
                             .foregroundColor(accentMint)
+                            .offset(y: arrowBounce ? -3.5 : 2.5)
                     }
                     VStack(alignment: .leading, spacing: 2) {
                         Text(String(format: "%.2f Mbps", vpn.uploadMbps))
@@ -325,10 +485,15 @@ struct ContentView: View {
             .background(cardGlass)
             .cornerRadius(22)
             .overlay(RoundedRectangle(cornerRadius: 22).stroke(Color.white.opacity(0.20), lineWidth: 1))
+            .offset(y: homeEntered ? 0 : 38)
+            .opacity(homeEntered ? 1 : 0)
 
+            // Timer capsule with second tick pop
             HStack(spacing: 8) {
                 Image(systemName: vpn.isConnected ? "clock.fill" : "clock")
                     .foregroundColor(vpn.isConnected ? accentMint : .white.opacity(0.8))
+                    .rotationEffect(.degrees(vpn.isConnected && timerPop ? 18 : 0))
+                    .animation(.spring(response: 0.25, dampingFraction: 0.45), value: timerPop)
                 Text(formatDuration(vpn.connectedSeconds))
                     .font(.system(size: 16, weight: .bold, design: .monospaced))
                     .foregroundColor(.white)
@@ -337,8 +502,17 @@ struct ContentView: View {
             .padding(.vertical, 9)
             .background(cardGlass)
             .clipShape(Capsule())
-            .overlay(Capsule().stroke(vpn.isConnected ? accentMint.opacity(0.45) : Color.white.opacity(0.20), lineWidth: 1))
+            .overlay(Capsule().stroke(vpn.isConnected ? accentMint.opacity(0.5) : Color.white.opacity(0.20), lineWidth: 1))
+            .scaleEffect(timerPop ? 1.06 : 1.0)
+            .animation(.spring(response: 0.22, dampingFraction: 0.5), value: timerPop)
+            .offset(y: homeEntered ? 0 : 44)
+            .opacity(homeEntered ? 1 : 0)
             .padding(.bottom, 8)
+        }
+        .onAppear {
+            withAnimation(.spring(response: 0.55, dampingFraction: 0.78)) {
+                homeEntered = true
+            }
         }
     }
 
@@ -357,6 +531,7 @@ struct ContentView: View {
                     .foregroundColor(accentCyan)
                     .clipShape(Capsule())
                     .overlay(Capsule().stroke(accentCyan.opacity(0.4), lineWidth: 1))
+                    .buttonStyle(OsjaBounceButtonStyle())
                 Button("+ បន្ថែម") { showImportSheet = true }
                     .font(.caption.bold())
                     .padding(.horizontal, 12)
@@ -364,6 +539,7 @@ struct ContentView: View {
                     .background(accentCyan)
                     .foregroundColor(.black)
                     .clipShape(Capsule())
+                    .buttonStyle(OsjaBounceButtonStyle())
             }
             .padding(.top, 12)
 
@@ -372,11 +548,8 @@ struct ContentView: View {
                     Task { _ = await vpn.syncFromGitHubRaw() }
                 } label: {
                     HStack(spacing: 6) {
-                        if vpn.isSyncingRaw {
-                            ProgressView().tint(.black)
-                        } else {
-                            Image(systemName: "arrow.triangle.2.circlepath")
-                        }
+                        Image(systemName: "arrow.triangle.2.circlepath")
+                            .rotationEffect(.degrees(vpn.isSyncingRaw ? (spinOuter ? 360 : 0) : 0))
                         Text("អាប់ដេតម៉ាស៊ីនមេ")
                     }
                     .font(.caption.bold())
@@ -386,6 +559,7 @@ struct ContentView: View {
                     .background(LinearGradient(colors: [accentCyan, accentMint], startPoint: .leading, endPoint: .trailing))
                     .cornerRadius(16)
                 }
+                .buttonStyle(OsjaBounceButtonStyle())
                 .disabled(vpn.isSyncingRaw)
 
                 Button {
@@ -402,11 +576,12 @@ struct ContentView: View {
                         .cornerRadius(16)
                         .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.white.opacity(0.18), lineWidth: 1))
                 }
+                .buttonStyle(OsjaBounceButtonStyle())
             }
 
             ScrollView {
                 VStack(spacing: 10) {
-                    ForEach(vpn.configs) { cfg in
+                    ForEach(Array(vpn.configs.enumerated()), id: \.element.id) { index, cfg in
                         let selected = vpn.selectedConfigID == cfg.id
                         HStack(spacing: 12) {
                             Circle()
@@ -415,6 +590,7 @@ struct ContentView: View {
                                 .overlay(
                                     Image(systemName: selected ? "checkmark.shield.fill" : "server.rack")
                                         .foregroundColor(selected ? accentCyan : .white.opacity(0.75))
+                                        .scaleEffect(selected && pulse ? 1.12 : 1.0)
                                 )
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(cfg.name)
@@ -439,12 +615,23 @@ struct ContentView: View {
                         .padding(13)
                         .background(selected ? Color(red: 0.04, green: 0.14, blue: 0.28).opacity(0.92) : cardGlass)
                         .cornerRadius(18)
-                        .overlay(RoundedRectangle(cornerRadius: 18).stroke(selected ? accentCyan : Color.white.opacity(0.16), lineWidth: selected ? 1.5 : 1))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 18)
+                                .stroke(selected ? accentCyan.opacity(pulse ? 1.0 : 0.5) : Color.white.opacity(0.16), lineWidth: selected ? 1.5 : 1)
+                        )
+                        .offset(x: serversEntered ? 0 : 42)
+                        .opacity(serversEntered ? 1 : 0)
+                        .animation(
+                            .spring(response: 0.45, dampingFraction: 0.78).delay(Double(min(index, 8)) * 0.055),
+                            value: serversEntered
+                        )
                         .onTapGesture {
-                            vpn.selectedConfigID = cfg.id
-                            vpn.saveConfigs()
-                            vpn.pingSelected()
-                            selectedTab = .home
+                            withAnimation(.spring(response: 0.35, dampingFraction: 0.72)) {
+                                vpn.selectedConfigID = cfg.id
+                                vpn.saveConfigs()
+                                vpn.pingSelected()
+                                selectedTab = .home
+                            }
                         }
                         .contextMenu {
                             Button(role: .destructive) { vpn.deleteConfig(cfg) } label: {
@@ -456,6 +643,12 @@ struct ContentView: View {
             }
         }
         .padding(.bottom, 8)
+        .onAppear {
+            serversEntered = false
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) {
+                serversEntered = true
+            }
+        }
     }
 
     private var statsTabView: some View {
@@ -464,15 +657,23 @@ struct ContentView: View {
                 .font(.title3.bold())
                 .foregroundColor(.white)
                 .padding(.top, 12)
+                .offset(x: statsEntered ? 0 : -18)
+                .opacity(statsEntered ? 1 : 0)
 
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
                     Text("ស្ថានភាព:")
                         .foregroundColor(.white.opacity(0.75))
                     Spacer()
-                    Text(vpn.statusText)
-                        .bold()
-                        .foregroundColor(vpn.isConnected ? accentMint : .white)
+                    HStack(spacing: 6) {
+                        Circle()
+                            .fill(vpn.isConnected ? accentMint : .orange)
+                            .frame(width: 8, height: 8)
+                            .scaleEffect(pulse ? 1.25 : 0.85)
+                        Text(vpn.statusText)
+                            .bold()
+                            .foregroundColor(vpn.isConnected ? accentMint : .white)
+                    }
                 }
                 HStack {
                     Text("រយៈពេល:")
@@ -503,6 +704,9 @@ struct ContentView: View {
             .background(cardGlass)
             .cornerRadius(20)
             .overlay(RoundedRectangle(cornerRadius: 20).stroke(Color.white.opacity(0.18), lineWidth: 1))
+            .scaleEffect(statsEntered ? 1 : 0.94)
+            .opacity(statsEntered ? 1 : 0)
+            .animation(.spring(response: 0.45, dampingFraction: 0.78), value: statsEntered)
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 6) {
@@ -518,8 +722,17 @@ struct ContentView: View {
             .background(cardGlass)
             .cornerRadius(20)
             .overlay(RoundedRectangle(cornerRadius: 20).stroke(Color.white.opacity(0.18), lineWidth: 1))
+            .offset(y: statsEntered ? 0 : 28)
+            .opacity(statsEntered ? 1 : 0)
+            .animation(.spring(response: 0.5, dampingFraction: 0.8).delay(0.08), value: statsEntered)
         }
         .padding(.bottom, 8)
+        .onAppear {
+            statsEntered = false
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) {
+                statsEntered = true
+            }
+        }
     }
 
     private var settingsTabView: some View {
@@ -528,8 +741,16 @@ struct ContentView: View {
                 .font(.title3.bold())
                 .foregroundColor(.white)
                 .padding(.top, 12)
+                .offset(y: settingsEntered ? 0 : -12)
+                .opacity(settingsEntered ? 1 : 0)
 
             VStack(spacing: 14) {
+                Toggle("បិទពាណិជ្ជកម្ម (Block Ads)", isOn: $vpn.blockAds)
+                    .tint(accentMint)
+                    .foregroundColor(.white)
+
+                Divider().background(Color.white.opacity(0.15))
+
                 Toggle("ភ្ជាប់ឡើងវិញដោយស្វ័យប្រវត្តិ", isOn: $autoReconnect)
                     .tint(accentCyan)
                     .foregroundColor(.white)
@@ -540,9 +761,8 @@ struct ContentView: View {
                     Text("DNS Server")
                         .foregroundColor(.white)
                     Spacer()
-                    TextField("1.1.1.1", text: $dnsServer)
-                        .multilineTextAlignment(.trailing)
-                        .foregroundColor(accentCyan)
+                    Text(vpn.blockAds ? "AdGuard (94.140.14.14)" : dnsServer)
+                        .foregroundColor(vpn.blockAds ? accentMint : accentCyan)
                 }
 
                 Divider().background(Color.white.opacity(0.15))
@@ -569,8 +789,17 @@ struct ContentView: View {
             .background(cardGlass)
             .cornerRadius(20)
             .overlay(RoundedRectangle(cornerRadius: 20).stroke(Color.white.opacity(0.18), lineWidth: 1))
+            .offset(y: settingsEntered ? 0 : 24)
+            .opacity(settingsEntered ? 1 : 0)
+            .animation(.spring(response: 0.48, dampingFraction: 0.78), value: settingsEntered)
 
             Spacer()
+        }
+        .onAppear {
+            settingsEntered = false
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) {
+                settingsEntered = true
+            }
         }
     }
 
@@ -592,20 +821,30 @@ struct ContentView: View {
     private func tabItem(_ tab: OsjaTab, icon: String, label: String) -> some View {
         let active = selectedTab == tab
         return Button {
-            selectedTab = tab
-        } label: {
-            VStack(spacing: 4) {
-                Image(systemName: icon)
-                    .font(.system(size: 17, weight: .semibold))
-                Text(label)
-                    .font(.system(size: 11, weight: .semibold))
+            withAnimation(.spring(response: 0.36, dampingFraction: 0.72)) {
+                selectedTab = tab
             }
-            .foregroundColor(active ? .black : .white.opacity(0.78))
+        } label: {
+            ZStack {
+                if active {
+                    RoundedRectangle(cornerRadius: 20)
+                        .fill(LinearGradient(colors: [accentCyan, accentMint], startPoint: .leading, endPoint: .trailing))
+                        .matchedGeometryEffect(id: "activeTabPill", in: tabNamespace)
+                }
+                VStack(spacing: 4) {
+                    Image(systemName: icon)
+                        .font(.system(size: 17, weight: .semibold))
+                        .scaleEffect(active ? 1.15 : 1.0)
+                    Text(label)
+                        .font(.system(size: 11, weight: .semibold))
+                }
+                .foregroundColor(active ? .black : .white.opacity(0.78))
+                .padding(.vertical, 7)
+            }
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 7)
-            .background(active ? AnyShapeStyle(LinearGradient(colors: [accentCyan, accentMint], startPoint: .leading, endPoint: .trailing)) : AnyShapeStyle(Color.clear))
-            .cornerRadius(20)
+            .frame(height: 50)
         }
+        .buttonStyle(OsjaBounceButtonStyle())
     }
 
     private var importSheet: some View {
