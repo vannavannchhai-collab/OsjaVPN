@@ -25,7 +25,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
-          go-version: '1.24'
+          go-version: '1.26'
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -38,6 +38,7 @@ jobs:
           export ANDROID_NDK_HOME=$(ls -d $ANDROID_HOME/ndk/* | tail -n 1)
           git clone --depth=1 https://github.com/XTLS/libXray.git /tmp/libXray
           cd /tmp/libXray
+          export GOTOOLCHAIN=local
           python3 build/main.py android
           mkdir -p ${{ github.workspace }}/android/app/libs
           cp libXray.aar ${{ github.workspace }}/android/app/libs/libXray.aar
@@ -64,7 +65,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
-          go-version: '1.24'
+          go-version: '1.26'
 
       - name: Install XcodeGen
         run: brew install xcodegen
@@ -73,6 +74,7 @@ jobs:
         run: |
           git clone --depth=1 https://github.com/XTLS/libXray.git /tmp/libXray
           cd /tmp/libXray
+          export GOTOOLCHAIN=local
           python3 build/main.py apple gomobile
           mkdir -p ${{ github.workspace }}/ios/Vendor
           cp -R LibXray.xcframework ${{ github.workspace }}/ios/Vendor/LibXray.xcframework
