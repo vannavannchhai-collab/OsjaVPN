@@ -4,7 +4,6 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Intent
-import android.net.TrafficStats
 import android.net.VpnService
 import android.os.Build
 import android.os.ParcelFileDescriptor
@@ -23,13 +22,14 @@ class OsjaVpnService : VpnService() {
 
         val serverName = intent?.getStringExtra("SERVER_NAME") ?: "OsjaVPN"
         val rawUri = intent?.getStringExtra("RAW_URI") ?: ""
+        val blockAds = intent?.getBooleanExtra("BLOCK_ADS", true) ?: true
         startForegroundNotification(serverName)
 
         val builder = Builder()
             .setSession(serverName)
             .addAddress("10.0.0.2", 24)
-            .addDnsServer("1.1.1.1")
-            .addDnsServer("8.8.8.8")
+            .addDnsServer(if (blockAds) "94.140.14.14" else "1.1.1.1")
+            .addDnsServer(if (blockAds) "94.140.15.15" else "8.8.8.8")
             .addRoute("0.0.0.0", 0)
             .setMtu(1400)
 
@@ -43,7 +43,7 @@ class OsjaVpnService : VpnService() {
         if (fd >= 0) {
             val cfg = VpnConfig.parse(rawUri)
             if (cfg != null) {
-                val xrayJson = cfg.toXrayJson(fd)
+                val xrayJson = cfg.toXrayJson(fd, blockAds = blockAds)
                 thread {
                     try {
                         val req = JSONObject().apply {
