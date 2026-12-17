@@ -22,6 +22,11 @@ class VPNManager: ObservableObject {
 
     @Published var githubRawUrl: String = UserDefaults.standard.string(forKey: "osjavpn_raw_url_v1") ?? "https://raw.githubusercontent.com/vannavannchhai-collab/OsjaVPN/main/servers.txt"
     @Published var isSyncingRaw: Bool = false
+    @Published var blockAds: Bool = UserDefaults.standard.object(forKey: "osjavpn_block_ads_v1") as? Bool ?? true {
+        didSet {
+            UserDefaults.standard.set(blockAds, forKey: "osjavpn_block_ads_v1")
+        }
+    }
 
     private let storageKey = "osjavpn_configs_v1"
     private let selectedKey = "osjavpn_selected_v1"
@@ -307,7 +312,7 @@ class VPNManager: ObservableObject {
         statusText = "កំពុងភ្ជាប់..."
         log("Connecting to \(config.name) (\(config.server):\(config.port))")
 
-        let xrayJson = config.toXrayJson()
+        let xrayJson = config.toXrayJson(blockAds: blockAds)
 
         NETunnelProviderManager.loadAllFromPreferences { [weak self] managers, error in
             Task { @MainActor in
@@ -328,9 +333,12 @@ class VPNManager: ObservableObject {
                 if #available(iOS 14.2, *) {
                     proto.excludeLocalNetworks = true
                 }
+                let activeDns = blockAds ? ["94.140.14.14", "94.140.15.15"] : ["1.1.1.1", "8.8.8.8"]
                 proto.providerConfiguration = [
                     "rawURI": config.rawURI,
-                    "xrayJson": xrayJson
+                    "xrayJson": xrayJson,
+                    "blockAds": blockAds,
+                    "dnsServers": activeDns
                 ]
 
                 manager.protocolConfiguration = proto
