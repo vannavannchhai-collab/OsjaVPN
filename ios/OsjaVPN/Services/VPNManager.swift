@@ -333,11 +333,11 @@ class VPNManager: ObservableObject {
                 if #available(iOS 14.2, *) {
                     proto.excludeLocalNetworks = true
                 }
-                let activeDns = blockAds ? ["94.140.14.14", "94.140.15.15"] : ["1.1.1.1", "8.8.8.8"]
+                let activeDns = self.blockAds ? ["94.140.14.14", "94.140.15.15"] : ["1.1.1.1", "8.8.8.8"]
                 proto.providerConfiguration = [
                     "rawURI": config.rawURI,
                     "xrayJson": xrayJson,
-                    "blockAds": blockAds,
+                    "blockAds": self.blockAds,
                     "dnsServers": activeDns
                 ]
 
