@@ -109,7 +109,7 @@ struct VPNConfig: Identifiable, Codable, Equatable {
         return nil
     }
 
-    func toXrayJson(dnsServer: String = "1.1.1.1") -> String {
+    func toXrayJson(dnsServer: String = "1.1.1.1", blockAds: Bool = true) -> String {
         var streamSettings: [String: Any] = ["network": network]
         if security == "tls" {
             streamSettings["security"] = "tls"
@@ -203,11 +203,48 @@ struct VPNConfig: Identifiable, Codable, Equatable {
             ], at: 0)
         }
 
+        if blockAds {
+            let adDomains: [String] = [
+                "domain:doubleclick.net",
+                "domain:googlesyndication.com",
+                "domain:googleadservices.com",
+                "domain:adservice.google.com",
+                "domain:pagead2.googlesyndication.com",
+                "domain:ads.google.com",
+                "domain:ads.youtube.com",
+                "domain:adnxs.com",
+                "domain:advertising.com",
+                "domain:taboola.com",
+                "domain:outbrain.com",
+                "domain:popads.net",
+                "domain:popcash.net",
+                "domain:propellerads.com",
+                "domain:adcolony.com",
+                "domain:applovin.com",
+                "domain:unityads.unity3d.com",
+                "domain:vungle.com",
+                "domain:ironsrc.com",
+                "domain:chartboost.com",
+                "domain:inmobi.com",
+                "domain:criteo.com",
+                "domain:scorecardresearch.com",
+                "domain:quantserve.com",
+                "domain:an.facebook.com",
+                "domain:ads.tiktok.com",
+                "domain:analytics.tiktok.com"
+            ]
+            rules.append([
+                "type": "field",
+                "domain": adDomains,
+                "outboundTag": "block"
+            ])
+        }
+
         let root: [String: Any] = [
             "env": ["xray.tun.fd": "__TUN_FD__"],
             "log": ["loglevel": "warning"],
             "policy": ["levels": ["0": ["bufferSize": 64, "connIdle": 60]]],
-            "dns": ["servers": [dnsServer, "8.8.8.8"]],
+            "dns": ["servers": blockAds ? ["94.140.14.14", "94.140.15.15"] : [dnsServer, "8.8.8.8"]],
             "inbounds": inbounds,
             "outbounds": [
                 outbound,
