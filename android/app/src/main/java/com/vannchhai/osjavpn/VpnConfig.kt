@@ -24,7 +24,7 @@ data class VpnConfig(
     val rawUri: String,
     var pingMs: Int? = null
 ) {
-    fun toXrayJson(tunFd: Int, dnsServer: String = "1.1.1.1"): String {
+    fun toXrayJson(tunFd: Int, dnsServer: String = "1.1.1.1", blockAds: Boolean = true): String {
         val streamSettings = JSONObject().apply {
             put("network", network)
             if (security == "tls") {
@@ -122,7 +122,11 @@ data class VpnConfig(
             })
             put("log", JSONObject().apply { put("loglevel", "warning") })
             put("dns", JSONObject().apply {
-                put("servers", JSONArray().put(dnsServer).put("8.8.8.8"))
+                put("servers", if (blockAds) {
+                    JSONArray().put("94.140.14.14").put("94.140.15.15")
+                } else {
+                    JSONArray().put(dnsServer).put("8.8.8.8")
+                })
             })
             val inboundsArr = JSONArray().put(JSONObject().apply {
                 put("tag", "tun")
@@ -169,6 +173,41 @@ data class VpnConfig(
                 })
                 put("outboundTag", "direct")
             })
+            if (blockAds) {
+                rulesArr.put(JSONObject().apply {
+                    put("type", "field")
+                    put("domain", JSONArray().apply {
+                        put("domain:doubleclick.net")
+                        put("domain:googlesyndication.com")
+                        put("domain:googleadservices.com")
+                        put("domain:adservice.google.com")
+                        put("domain:pagead2.googlesyndication.com")
+                        put("domain:ads.google.com")
+                        put("domain:ads.youtube.com")
+                        put("domain:adnxs.com")
+                        put("domain:advertising.com")
+                        put("domain:taboola.com")
+                        put("domain:outbrain.com")
+                        put("domain:popads.net")
+                        put("domain:popcash.net")
+                        put("domain:propellerads.com")
+                        put("domain:adcolony.com")
+                        put("domain:applovin.com")
+                        put("domain:unityads.unity3d.com")
+                        put("domain:vungle.com")
+                        put("domain:ironsrc.com")
+                        put("domain:chartboost.com")
+                        put("domain:inmobi.com")
+                        put("domain:criteo.com")
+                        put("domain:scorecardresearch.com")
+                        put("domain:quantserve.com")
+                        put("domain:an.facebook.com")
+                        put("domain:ads.tiktok.com")
+                        put("domain:analytics.tiktok.com")
+                    })
+                    put("outboundTag", "block")
+                })
+            }
             put("inbounds", inboundsArr)
             put("outbounds", JSONArray()
                 .put(outbound)
