@@ -31,12 +31,12 @@ class VPNManager: ObservableObject {
     private let storageKey = "osjavpn_configs_v1"
     private let selectedKey = "osjavpn_selected_v1"
     private let rawUrlKey = "osjavpn_raw_url_v1"
+    private let totalRxKey = "osjavpn_total_rx_v1"
+    private let totalTxKey = "osjavpn_total_tx_v1"
     private var timer: Timer?
     private var activeManager: NETunnelProviderManager?
     private var lastRxBytes: UInt64 = 0
     private var lastTxBytes: UInt64 = 0
-    private var initialRxBytes: UInt64 = 0
-    private var initialTxBytes: UInt64 = 0
     private var hasBaselineBytes: Bool = false
 
     var selectedConfig: VPNConfig? {
@@ -45,9 +45,27 @@ class VPNManager: ObservableObject {
 
     init() {
         loadConfigs()
+        loadTrafficStats()
         observeVPNStatus()
         refreshManagerState()
         pingSelected()
+    }
+
+    private func loadTrafficStats() {
+        totalRxBytes = (UserDefaults.standard.object(forKey: totalRxKey) as? NSNumber)?.uint64Value ?? 0
+        totalTxBytes = (UserDefaults.standard.object(forKey: totalTxKey) as? NSNumber)?.uint64Value ?? 0
+    }
+
+    private func saveTrafficStats() {
+        UserDefaults.standard.set(NSNumber(value: totalRxBytes), forKey: totalRxKey)
+        UserDefaults.standard.set(NSNumber(value: totalTxBytes), forKey: totalTxKey)
+    }
+
+    private func resetTotalData() {
+        totalRxBytes = 0
+        totalTxBytes = 0
+        hasBaselineBytes = false
+        saveTrafficStats()
     }
 
     func refreshManagerState() {
@@ -387,9 +405,8 @@ class VPNManager: ObservableObject {
         statusText = "ភ្ជាប់ VPN"
         downloadMbps = 0.0
         uploadMbps = 0.0
-        totalRxBytes = 0
-        totalTxBytes = 0
         stopTimer()
+        resetTotalData()
         log("Disconnected")
     }
 
@@ -415,9 +432,8 @@ class VPNManager: ObservableObject {
             statusText = "ភ្ជាប់ VPN"
             downloadMbps = 0.0
             uploadMbps = 0.0
-            totalRxBytes = 0
-            totalTxBytes = 0
             stopTimer()
+            resetTotalData()
             if let tLogs = UserDefaults(suiteName: "group.com.vannchhai.osjavpn")?.stringArray(forKey: "tunnel_logs") {
                 for entry in tLogs.reversed() { log(entry) }
             }
@@ -480,21 +496,20 @@ class VPNManager: ObservableObject {
 
     private func applyTrafficSample(rx: UInt64, tx: UInt64) {
         if !hasBaselineBytes {
-            initialRxBytes = rx
-            initialTxBytes = tx
             lastRxBytes = rx
             lastTxBytes = tx
             hasBaselineBytes = true
-            totalRxBytes = 0
-            totalTxBytes = 0
             return
         }
         let deltaRx = rx >= lastRxBytes ? rx - lastRxBytes : 0
         let deltaTx = tx >= lastTxBytes ? tx - lastTxBytes : 0
         lastRxBytes = rx
         lastTxBytes = tx
-        totalRxBytes = rx >= initialRxBytes ? rx - initialRxBytes : 0
-        totalTxBytes = tx >= initialTxBytes ? tx - initialTxBytes : 0
+        if deltaRx > 0 || deltaTx > 0 {
+            totalRxBytes &+= deltaRx
+            totalTxBytes &+= deltaTx
+            saveTrafficStats()
+        }
         downloadMbps = Double(deltaRx) * 8.0 / 1_000_000.0
         uploadMbps = Double(deltaTx) * 8.0 / 1_000_000.0
     }
