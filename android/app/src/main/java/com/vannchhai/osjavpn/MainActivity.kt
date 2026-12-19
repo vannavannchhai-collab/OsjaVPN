@@ -61,8 +61,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var upTxt: TextView
     private var lastRxBytes: Long = 0L
     private var lastTxBytes: Long = 0L
-    private var initialRxBytes: Long = 0L
-    private var initialTxBytes: Long = 0L
+    private var totalRxBytes: Long = 0L
+    private var totalTxBytes: Long = 0L
     private var hasBaselineBytes: Boolean = false
     private val handler = Handler(Looper.getMainLooper())
     private val timerRunnable = object : Runnable {
@@ -75,8 +75,6 @@ class MainActivity : AppCompatActivity() {
                 }
                 val (rx, tx) = readTunnelBytes()
                 if (!hasBaselineBytes) {
-                    initialRxBytes = rx
-                    initialTxBytes = tx
                     lastRxBytes = rx
                     lastTxBytes = tx
                     hasBaselineBytes = true
@@ -85,8 +83,11 @@ class MainActivity : AppCompatActivity() {
                 val dTx = if (tx >= lastTxBytes) tx - lastTxBytes else 0L
                 lastRxBytes = rx
                 lastTxBytes = tx
-                val totalRx = (rx - initialRxBytes).coerceAtLeast(0L)
-                val totalTx = (tx - initialTxBytes).coerceAtLeast(0L)
+                if (dRx > 0L || dTx > 0L) {
+                    totalRxBytes += dRx
+                    totalTxBytes += dTx
+                    saveTrafficStats()
+                }
                 val downMbps = dRx * 8.0 / 1_000_000.0
                 val upMbps = dTx * 8.0 / 1_000_000.0
                 if (::timerText.isInitialized) {
@@ -94,12 +95,14 @@ class MainActivity : AppCompatActivity() {
                     popView(timerText, 1.07f, 220L)
                 }
                 if (::downTxt.isInitialized) {
-                    downTxt.text = String.format("⬇  %.2f Mbps\nទាញយក • %s", downMbps, formatBytes(totalRx))
+                    downTxt.text = String.format("⬇  %.2f Mbps\nទាញយក • %s", downMbps, formatBytes(totalRxBytes))
                 }
                 if (::upTxt.isInitialized) {
-                    upTxt.text = String.format("⬆  %.2f Mbps\nបង្ហោះ • %s", upMbps, formatBytes(totalTx))
+                    upTxt.text = String.format("⬆  %.2f Mbps\nបង្ហោះ • %s", upMbps, formatBytes(totalTxBytes))
                 }
                 handler.postDelayed(this, 1000)
+            } else {
+                resetTotalData()
             }
         }
     }
@@ -117,6 +120,11 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         loadSavedConfigs()
+        if (OsjaVpnService.isRunning) {
+            loadTrafficStats()
+        } else {
+            resetTotalData()
+        }
         buildRootUI()
         renderTab()
         pingSelectedServer()
@@ -127,6 +135,8 @@ class MainActivity : AppCompatActivity() {
         if (OsjaVpnService.isRunning) {
             handler.removeCallbacks(timerRunnable)
             handler.post(timerRunnable)
+        } else {
+            resetTotalData()
         }
     }
 
@@ -136,6 +146,26 @@ class MainActivity : AppCompatActivity() {
         clearTabAnimators()
         persistentAnimators.forEach { it.cancel() }
         persistentAnimators.clear()
+    }
+
+    private fun loadTrafficStats() {
+        val prefs = getSharedPreferences("osjavpn", MODE_PRIVATE)
+        totalRxBytes = prefs.getLong("total_rx_bytes", 0L).coerceAtLeast(0L)
+        totalTxBytes = prefs.getLong("total_tx_bytes", 0L).coerceAtLeast(0L)
+    }
+
+    private fun saveTrafficStats() {
+        getSharedPreferences("osjavpn", MODE_PRIVATE).edit()
+            .putLong("total_rx_bytes", totalRxBytes)
+            .putLong("total_tx_bytes", totalTxBytes)
+            .apply()
+    }
+
+    private fun resetTotalData() {
+        totalRxBytes = 0L
+        totalTxBytes = 0L
+        hasBaselineBytes = false
+        saveTrafficStats()
     }
 
     private fun clearTabAnimators() {
@@ -572,7 +602,7 @@ class MainActivity : AppCompatActivity() {
             ).apply { bottomMargin = dp(12) }
         }
         downTxt = TextView(this).apply {
-            text = "⬇  0.00 Mbps\nទាញយក • 0 KB"
+            text = "⬇  0.00 Mbps\nទាញយក • ${formatBytes(totalRxBytes)}"
             textSize = 13.5f
             setTypeface(null, Typeface.BOLD)
             gravity = Gravity.CENTER
@@ -584,7 +614,7 @@ class MainActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(dp(1), dp(36))
         }
         upTxt = TextView(this).apply {
-            text = "⬆  0.00 Mbps\nបង្ហោះ • 0 KB"
+            text = "⬆  0.00 Mbps\nបង្ហោះ • ${formatBytes(totalTxBytes)}"
             textSize = 13.5f
             setTypeface(null, Typeface.BOLD)
             gravity = Gravity.CENTER
@@ -745,6 +775,8 @@ class MainActivity : AppCompatActivity() {
                 "រយៈពេល: ${formatDuration(connectedSeconds)}\n" +
                 "ម៉ាស៊ីនមេ: ${active?.name ?: "None"}\n" +
                 "Ping: ${active?.pingMs?.let { if (it > 0) "${it} ms" else "Timeout" } ?: "-"}\n" +
+                "ទាញយកសរុប: ${formatBytes(totalRxBytes)}\n" +
+                "បង្ហោះសរុប: ${formatBytes(totalTxBytes)}\n" +
                 "ចំនួនម៉ាស៊ីនមេសរុប: ${configs.size}"
             textSize = 15f
             setTextColor(Color.WHITE)
@@ -846,6 +878,7 @@ class MainActivity : AppCompatActivity() {
             OsjaVpnService.isRunning = false
             connectedSeconds = 0
             handler.removeCallbacks(timerRunnable)
+            resetTotalData()
             renderTab()
             return
         }
@@ -872,9 +905,8 @@ class MainActivity : AppCompatActivity() {
         OsjaVpnService.connectedAtMs = android.os.SystemClock.elapsedRealtime()
         OsjaVpnService.isRunning = true
         connectedSeconds = 0
+        resetTotalData()
         val initBytes = readTunnelBytes()
-        initialRxBytes = initBytes.first
-        initialTxBytes = initBytes.second
         lastRxBytes = initBytes.first
         lastTxBytes = initBytes.second
         hasBaselineBytes = true
