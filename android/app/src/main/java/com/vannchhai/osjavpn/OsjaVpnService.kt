@@ -67,6 +67,10 @@ class OsjaVpnService : VpnService() {
     private fun stopVpn() {
         isRunning = false
         connectedAtMs = 0L
+        getSharedPreferences("osjavpn", MODE_PRIVATE).edit()
+            .putLong("total_rx_bytes", 0L)
+            .putLong("total_tx_bytes", 0L)
+            .apply()
         try {
             LibXray.invoke("{\"apiVersion\":3,\"method\":\"stopXray\"}")
         } catch (_: Exception) {}
